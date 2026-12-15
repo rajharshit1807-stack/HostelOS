@@ -12,13 +12,23 @@ private:
 
 public:
     // Default constructor
-    Warden() : User("", "", "Warden") {
+    Warden() : User() {
         hostelBlock = "";
     }
 
     // Parameterized constructor calling the base User constructor
     Warden(const std::string& userId, const std::string& name, const std::string& hostelBlock)
         : User(userId, name, "Warden") {
+        if (!User::isValid()) {
+            this->hostelBlock = "";
+            return;
+        }
+        if (isBlank(hostelBlock)) {
+            std::cout << "Error: Warden hostel block cannot be empty.\n";
+            this->hostelBlock = "";
+            markInvalid();
+            return;
+        }
         this->hostelBlock = hostelBlock;
     }
 
@@ -27,12 +37,21 @@ public:
         return hostelBlock;
     }
 
-    void setHostelBlock(const std::string& hostelBlock) {
+    bool setHostelBlock(const std::string& hostelBlock) {
+        if (isBlank(hostelBlock)) {
+            std::cout << "Error: Hostel block cannot be empty.\n";
+            return false;
+        }
         this->hostelBlock = hostelBlock;
+        return true;
     }
 
     // Override displayInfo to include warden-specific details
     void displayInfo() const override {
+        if (!isValid()) {
+            std::cout << "Warden record is invalid.\n";
+            return;
+        }
         User::displayInfo();
         std::cout << "Block   : " << hostelBlock << "\n";
     }

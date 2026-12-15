@@ -12,13 +12,23 @@ private:
 
 public:
     // Default constructor
-    Student() : User("", "", "Student") {
+    Student() : User() {
         roomNumber = "";
     }
 
     // Parameterized constructor calling the base User constructor
     Student(const std::string& userId, const std::string& name, const std::string& roomNumber)
         : User(userId, name, "Student") {
+        if (!User::isValid()) {
+            this->roomNumber = "";
+            return;
+        }
+        if (isBlank(roomNumber)) {
+            std::cout << "Error: Student room number cannot be empty.\n";
+            this->roomNumber = "";
+            markInvalid();
+            return;
+        }
         this->roomNumber = roomNumber;
     }
 
@@ -27,12 +37,21 @@ public:
         return roomNumber;
     }
 
-    void setRoomNumber(const std::string& roomNumber) {
+    bool setRoomNumber(const std::string& roomNumber) {
+        if (isBlank(roomNumber)) {
+            std::cout << "Error: Room number cannot be empty.\n";
+            return false;
+        }
         this->roomNumber = roomNumber;
+        return true;
     }
 
     // Override displayInfo to include student-specific details
     void displayInfo() const override {
+        if (!isValid()) {
+            std::cout << "Student record is invalid.\n";
+            return;
+        }
         User::displayInfo();
         std::cout << "Room No : " << roomNumber << "\n";
     }

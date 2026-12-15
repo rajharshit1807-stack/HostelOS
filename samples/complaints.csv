@@ -1,0 +1,4 @@
+complaintId,studentId,roomNumber,category,issue,description,priority,status,safetyHazard,needsWardenReview,createdAt,deadlineAt,startedAt,resolvedAt,updatedAt,resolutionNotes
+CMP-1001,STU-101,B-204,Electrical,Short circuit,Sparking in wall socket near study desk,P1,Pending,1,0,2026-12-15T10:00:00Z,2026-12-15T11:00:00Z,,,2026-12-15T10:00:00Z,None
+CMP-1002,STU-102,A-105,Plumbing,Leaking tap,Washbasin tap dripping continuously,P3,In Progress,0,0,2026-12-15T09:00:00Z,2026-12-16T09:00:00Z,2026-12-15T09:30:00Z,,2026-12-15T09:30:00Z,None
+CMP-1003,STU-101,B-204,Cleaning,Routine room cleaning,Sweeping and mopping requested,P4,Pending,0,0,2026-12-15T09:15:00Z,2026-12-16T09:15:00Z,,,2026-12-15T09:15:00Z,None

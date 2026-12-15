@@ -30,3 +30,11 @@
 *.exe
 *.out
 *.app
+
+# Runtime CSV data, backups, journals, and temporary files
+data/
+*.bak
+*.tmp
+.commit_journal
+backend/tests/tmp_*/
+backend/tests/manual_demo_data/

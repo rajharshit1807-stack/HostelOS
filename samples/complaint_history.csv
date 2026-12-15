@@ -1,0 +1,8 @@
+eventId,complaintId,actorId,eventType,oldValue,newValue,reason,createdAt
+EVT-1001,CMP-1001,STU-101,CREATED,,Pending,Complaint registered,2026-12-15T10:00:00Z
+EVT-1002,CMP-1001,STU-101,PRIORITY_ASSIGNED,,P1,Immediate safety hazard rule -> P1,2026-12-15T10:00:00Z
+EVT-1003,CMP-1002,STU-102,CREATED,,Pending,Complaint registered,2026-12-15T09:00:00Z
+EVT-1004,CMP-1002,STU-102,PRIORITY_ASSIGNED,,P3,Rule-based assignment from category and specific issue,2026-12-15T09:00:00Z
+EVT-1005,CMP-1002,WRD-01,STATUS_CHANGE,Pending,In Progress,Warden marked complaint In Progress (offline maintenance coordinated),2026-12-15T09:30:00Z
+EVT-1006,CMP-1003,STU-101,CREATED,,Pending,Complaint registered,2026-12-15T09:15:00Z
+EVT-1007,CMP-1003,STU-101,PRIORITY_ASSIGNED,,P4,Rule-based assignment from category and specific issue,2026-12-15T09:15:00Z
