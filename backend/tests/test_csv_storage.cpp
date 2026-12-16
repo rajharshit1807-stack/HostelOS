@@ -7,6 +7,7 @@
 #include <vector>
 #include "storage/CsvUtils.h"
 #include "storage/ComplaintRepository.h"
+#include "storage/RoomRepository.h"
 
 namespace fs = std::filesystem;
 
@@ -179,6 +180,72 @@ int main() {
     // Complete clean recovery once restore failure clears
     assert(repo.loadAll(reloadedC, reloadedE, rNextCmp, rNextEvt, err));
     assert(reloadedC.size() == 2 && reloadedE.size() == 5);
+
+    // 11. Regression: Duplicate keys in settings.csv are rejected without silent overwrite
+    std::string validSettingsBeforeDup = readRawFile(testDir + "/settings.csv");
+    writeRawFile(testDir + "/settings.csv", validSettingsBeforeDup + "nextComplaintNum,9999\n");
+    assert(!repo.loadAll(reloadedC, reloadedE, rNextCmp, rNextEvt, err));
+    assert(err.find("Duplicate") != std::string::npos);
+    writeRawFile(testDir + "/settings.csv", validSettingsBeforeDup);
+
+    // 12. Regression: Malformed settings backup is rejected without overwriting settings.csv
+    std::string validSettingsCopy = readRawFile(testDir + "/settings.csv");
+    writeRawFile(testDir + "/settings.csv.complaint.bak", "corrupt_header\nbad_row\n");
+    writeRawFile(testDir + "/.commit_journal",
+                 "STATE=COMMITTING\n" +
+                 testDir + "/settings.csv|1|" + testDir + "/settings.csv.complaint.bak\n");
+    assert(!repo.loadAll(reloadedC, reloadedE, rNextCmp, rNextEvt, err));
+    assert(fs::exists(testDir + "/.commit_journal")); // Journal kept so recovery can retry
+    assert(readRawFile(testDir + "/settings.csv") == validSettingsCopy); // Settings preserved
+
+    // Fix the backup and retry recovery -> succeeds idempotently
+    writeRawFile(testDir + "/settings.csv.complaint.bak", validSettingsCopy);
+    assert(repo.loadAll(reloadedC, reloadedE, rNextCmp, rNextEvt, err));
+    assert(!fs::exists(testDir + "/.commit_journal"));
+
+    // 13. Regression: Journal with unauthorized file path is rejected safely
+    writeRawFile(testDir + "/outside.csv", "keep");
+    writeRawFile(testDir + "/.commit_journal",
+                 "STATE=COMMITTING\n" +
+                 testDir + "/outside.csv|0\n");
+    assert(!repo.loadAll(reloadedC, reloadedE, rNextCmp, rNextEvt, err));
+    assert(err.find("unexpected file path") != std::string::npos);
+    assert(fs::exists(testDir + "/outside.csv")); // Must NOT delete unrecognized file
+    fs::remove(testDir + "/.commit_journal", ec);
+    fs::remove(testDir + "/outside.csv", ec);
+
+    // 14. Regression: Legacy 2-field journal format remains backward compatible
+    writeRawFile(testDir + "/settings.csv.bak", validSettingsCopy);
+    writeRawFile(testDir + "/.commit_journal",
+                 "STATE=COMMITTING\n" + testDir + "/settings.csv|1\n");
+    assert(repo.loadAll(reloadedC, reloadedE, rNextCmp, rNextEvt, err));
+    assert(!fs::exists(testDir + "/.commit_journal"));
+    fs::remove(testDir + "/settings.csv.bak", ec);
+
+    // 15. Regression: Cross-repository unresolved transaction check blocks concurrent settings writes
+    RoomRepository roomRepo(testDir);
+    std::vector<HostelBlock> rBlocks;
+    std::vector<Room> rRooms;
+    std::vector<RoomAllocation> rAllocs;
+    std::vector<RoomTransferRequest> rTransfers;
+    int nb = 0, nr = 0, na = 0, nt = 0;
+    assert(roomRepo.loadAll(rBlocks, rRooms, rAllocs, rTransfers, nb, nr, na, nt, err));
+
+    // Simulate unresolved Complaint crash before finishing settings.csv promotion
+    repo.setSimulateMidCommitCrash(true);
+    assert(!repo.saveAll(partialList, partialEvents, 1088, 1088, err));
+    repo.setSimulateMidCommitCrash(false);
+    assert(fs::exists(testDir + "/.commit_journal"));
+
+    // RoomRepository must refuse saveAll while .commit_journal is unresolved
+    assert(!roomRepo.saveAll(rBlocks, rRooms, rAllocs, rTransfers, nb, nr, na, nt, err));
+    assert(err.find("unresolved") != std::string::npos);
+
+    // Recover complaint transaction cleanly, then roomRepo.saveAll succeeds while preserving counters
+    assert(repo.loadAll(reloadedC, reloadedE, rNextCmp, rNextEvt, err));
+    assert(roomRepo.saveAll(rBlocks, rRooms, rAllocs, rTransfers, nb, nr, na, nt, err));
+    assert(repo.loadAll(reloadedC, reloadedE, rNextCmp, rNextEvt, err));
+    assert(rNextCmp == 1010 && rNextEvt == 1020);
 
     fs::remove_all(testDir, ec);
     std::cout << "ALL_CSV_STORAGE_TESTS_PASSED\n";

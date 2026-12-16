@@ -1,0 +1,4 @@
+roomId,blockId,roomNumber,capacity,active
+RM-1001,BLK-101,105,2,1
+RM-1002,BLK-102,204,3,1
+RM-1003,BLK-102,205,6,1

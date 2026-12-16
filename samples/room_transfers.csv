@@ -1,0 +1,2 @@
+transferId,studentId,fromRoomId,toRoomId,reason,status,createdAt,decidedAt,decidedBy,decisionNote
+TRF-1001,STU-101,RM-1002,RM-1001,Prefer Block A closer to mess,Pending,2026-12-15T09:00:00Z,,,

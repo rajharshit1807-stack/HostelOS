@@ -1,0 +1,22 @@
+weekday,meal,menuText,enabled
+Monday,Breakfast,Poha and Banana,1
+Monday,Lunch,Dal Tadka Jeera Rice and Roti,1
+Monday,Dinner,Paneer Bhurji and Chapati,1
+Tuesday,Breakfast,Idli Sambar and Chutney,1
+Tuesday,Lunch,Rajma Chawal and Salad,1
+Tuesday,Dinner,Mix Veg and Phulka,1
+Wednesday,Breakfast,Aloo Paratha and Curd,1
+Wednesday,Lunch,Chole Bhature and Pickle,1
+Wednesday,Dinner,Egg Curry or Matar Paneer and Rice,1
+Thursday,Breakfast,Upma and Sprouts,1
+Thursday,Lunch,Kadhi Pakora and Steamed Rice,1
+Thursday,Dinner,Aloo Gobhi and Chapati,1
+Friday,Breakfast,Masala Dosa and Sambar,1
+Friday,Lunch,Dal Makhani and Veg Pulao,1
+Friday,Dinner,Veg Kofta and Tandoori Roti,1
+Saturday,Breakfast,Bread Omelette or Veg Sandwich,1
+Saturday,Lunch,Khichdi Curd and Papad,1
+Saturday,Dinner,Special Veg Thali and Sweet,1
+Sunday,Breakfast,Chole Kulche and Tea,1
+Sunday,Lunch,Veg Biryani and Raita,1
+Sunday,Dinner,Light Dal Khichdi and Salad,1

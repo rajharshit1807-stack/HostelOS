@@ -24,8 +24,6 @@ const std::vector<std::string> HISTORY_HEADER = {
     "oldValue", "newValue", "reason", "createdAt"
 };
 
-const std::vector<std::string> SETTINGS_HEADER = {"key", "value"};
-
 bool parseBoolFlag(const std::string& s, bool& outVal) {
     if (s == "1" || s == "true") {
         outVal = true;
@@ -68,21 +66,6 @@ int extractIdSuffix(const std::string& id, const std::string& prefix) {
         return 0;
     }
     return num;
-}
-
-bool writeRawText(const std::string& path, const std::string& content, std::string& errorMessage) {
-    std::ofstream out(path, std::ios::binary | std::ios::trunc);
-    if (!out.is_open()) {
-        errorMessage = "Unable to open file for writing: " + path;
-        return false;
-    }
-    out.write(content.data(), static_cast<std::streamsize>(content.size()));
-    out.flush();
-    if (!out.good()) {
-        errorMessage = "Write failed for file: " + path;
-        return false;
-    }
-    return true;
 }
 
 // Checks whether an existing CSV file contains at least one data row beyond the header
@@ -200,7 +183,7 @@ std::string ComplaintRepository::serializeSettings(
     int nextComplaintNum,
     int nextEventNum,
     const std::vector<std::pair<std::string, std::string>>& extraSettings) {
-    std::string out = CsvUtils::serializeRow(SETTINGS_HEADER);
+    std::string out = CsvUtils::serializeRow({"key", "value"});
     out += CsvUtils::serializeRow({"nextComplaintNum", std::to_string(nextComplaintNum)});
     out += CsvUtils::serializeRow({"nextEventNum", std::to_string(nextEventNum)});
     for (const auto& kv : extraSettings) {
@@ -213,135 +196,28 @@ bool ComplaintRepository::readExtraSettingsFromDisk(
     std::vector<std::pair<std::string, std::string>>& outExtra,
     std::string& errorMessage) const {
     outExtra.clear();
-    std::string settingsText;
-    bool exists = false;
-    if (!CsvUtils::readFile(settingsPath(), settingsText, exists, errorMessage)) {
-        return false;
-    }
-    if (!exists || settingsText.empty()) {
+    std::error_code ec;
+    if (!fs::exists(settingsPath(), ec)) {
         return true;
     }
-
-    std::vector<std::vector<std::string>> rows;
-    if (!CsvUtils::parseContent(settingsText, rows, errorMessage)) {
-        errorMessage = "In '" + settingsPath() + "': " + errorMessage;
+    std::vector<std::pair<std::string, std::string>> pairs;
+    if (!CsvUtils::parseSettingsFile(settingsPath(), pairs, errorMessage)) {
         return false;
     }
-    if (rows.empty() || rows[0] != SETTINGS_HEADER) {
-        errorMessage = "Invalid or missing header in '" + settingsPath() + "'.";
-        return false;
-    }
-
-    for (std::size_t r = 1; r < rows.size(); ++r) {
-        if (rows[r].size() != 2) {
-            errorMessage = "Malformed row " + std::to_string(r + 1) + " in '" + settingsPath() + "'.";
-            return false;
-        }
-        const std::string& key = rows[r][0];
-        if (key != "nextComplaintNum" && key != "nextEventNum") {
-            outExtra.push_back({key, rows[r][1]});
+    for (const auto& kv : pairs) {
+        if (kv.first != "nextComplaintNum" && kv.first != "nextEventNum") {
+            outExtra.push_back(kv);
         }
     }
     return true;
 }
 
 bool ComplaintRepository::recoverPendingTransaction(std::string& errorMessage) const {
-    std::error_code ec;
-    if (!fs::exists(journalPath(), ec)) {
-        return true;
-    }
-    if (ec) {
-        errorMessage = "Failed to inspect commit journal: " + ec.message();
-        return false;
-    }
-
-    std::string journalContent;
-    bool exists = false;
-    if (!CsvUtils::readFile(journalPath(), journalContent, exists, errorMessage)) {
-        return false;
-    }
-
-    std::istringstream iss(journalContent);
-    std::string line;
-    std::string state;
-    struct JournalTarget {
-        std::string target;
-        bool hadOriginal = false;
-    };
-    std::vector<JournalTarget> entries;
-
-    while (std::getline(iss, line)) {
-        if (!line.empty() && line.back() == '\r') {
-            line.pop_back();
-        }
-        if (line.empty()) {
-            continue;
-        }
-        if (line.compare(0, 6, "STATE=") == 0) {
-            state = line.substr(6);
-            continue;
-        }
-        std::size_t sep = line.rfind('|');
-        if (sep == std::string::npos || sep + 1 >= line.size()) {
-            errorMessage = "Malformed commit journal entry in '" + journalPath() + "'.";
-            return false;
-        }
-        std::string targetPath = line.substr(0, sep);
-        std::string flag = line.substr(sep + 1);
-        if (flag != "0" && flag != "1") {
-            errorMessage = "Malformed commit journal flag in '" + journalPath() + "'.";
-            return false;
-        }
-        entries.push_back(JournalTarget{targetPath, flag == "1"});
-    }
-
-    if (state != "PREPARED" && state != "COMMITTING") {
-        errorMessage = "Corrupted commit journal state in '" + journalPath() + "'.";
-        return false;
-    }
-
-    // If crash occurred while COMMITTING, roll back all targets to their .bak snapshots
-    if (state == "COMMITTING") {
-        for (const auto& entry : entries) {
-            std::string bak = entry.target + ".bak";
-            if (entry.hadOriginal) {
-                if (!fs::exists(bak, ec) || ec) {
-                    errorMessage = "Interrupted commit recovery failed: missing backup '" + bak + "'.";
-                    return false;
-                }
-                if (simulateBackupRestoreFailureFlag) {
-                    errorMessage = "Interrupted commit recovery failed: simulated backup restore failure for '" +
-                                   entry.target + "'.";
-                    return false;
-                }
-                fs::copy_file(bak, entry.target, fs::copy_options::overwrite_existing, ec);
-                if (ec) {
-                    errorMessage = "Interrupted commit recovery failed restoring '" +
-                                   entry.target + "' from '" + bak + "': " + ec.message();
-                    return false;
-                }
-            } else if (fs::exists(entry.target, ec)) {
-                fs::remove(entry.target, ec);
-                if (ec) {
-                    errorMessage = "Interrupted commit recovery failed removing partial '" +
-                                   entry.target + "': " + ec.message();
-                    return false;
-                }
-            }
-        }
-    }
-
-    // Clean up any leftover .tmp files and the resolved journal
-    for (const auto& entry : entries) {
-        fs::remove(entry.target + ".tmp", ec);
-    }
-    fs::remove(journalPath(), ec);
-    if (ec) {
-        errorMessage = "Recovered files, but failed to remove commit journal '" +
-                       journalPath() + "': " + ec.message();
-        return false;
-    }
-    return true;
+    const std::vector<std::string> allowed = {complaintsPath(), historyPath(), settingsPath()};
+    const std::vector<std::string> owned = {"nextComplaintNum", "nextEventNum"};
+    return CsvUtils::recoverTransactionJournal(
+        journalPath(), settingsPath(), allowed, owned,
+        settingsPath() + ".complaint.bak", simulateBackupRestoreFailureFlag, errorMessage);
 }
 
 bool ComplaintRepository::initializeMissingFiles(std::string& errorMessage) const {
@@ -406,6 +282,15 @@ bool ComplaintRepository::initializeMissingFiles(std::string& errorMessage) cons
     }
 
     if (!hasSettings) {
+        std::string otherJournal;
+        if (!CsvUtils::findUnresolvedOtherJournal(dataDir, ".commit_journal", otherJournal, errorMessage)) {
+            return false;
+        }
+        if (!otherJournal.empty()) {
+            errorMessage = "Cannot initialize shared settings.csv while another journal is unresolved: " +
+                           otherJournal;
+            return false;
+        }
         if (!CsvUtils::writeFileSafely(settingsPath(),
                                        serializeSettings(1001, 1001, {}),
                                        errorMessage)) {
@@ -586,23 +471,9 @@ bool ComplaintRepository::loadAll(std::vector<Complaint>& outComplaints,
         tempEvents.push_back(ev);
     }
 
-    // 3. Read & parse settings.csv (preserving any unrelated settings)
-    std::string settingsText;
-    if (!CsvUtils::readFile(settingsPath(), settingsText, exists, errorMessage)) {
-        return false;
-    }
-    if (settingsText.empty()) {
-        errorMessage = "Malformed CSV: '" + settingsPath() + "' is empty (missing header).";
-        return false;
-    }
-
-    std::vector<std::vector<std::string>> settingRows;
-    if (!CsvUtils::parseContent(settingsText, settingRows, errorMessage)) {
-        errorMessage = "In '" + settingsPath() + "': " + errorMessage;
-        return false;
-    }
-    if (settingRows.empty() || settingRows[0] != SETTINGS_HEADER) {
-        errorMessage = "Invalid or missing header in '" + settingsPath() + "'.";
+    // 3. Read & parse settings.csv (rejecting duplicate keys and preserving unrelated settings)
+    std::vector<std::pair<std::string, std::string>> settingPairs;
+    if (!CsvUtils::parseSettingsFile(settingsPath(), settingPairs, errorMessage)) {
         return false;
     }
 
@@ -610,24 +481,19 @@ bool ComplaintRepository::loadAll(std::vector<Complaint>& outComplaints,
     int persistedEvtNext = 1001;
     std::vector<std::pair<std::string, std::string>> extraSettings;
 
-    for (std::size_t r = 1; r < settingRows.size(); ++r) {
-        const auto& row = settingRows[r];
-        if (row.size() != 2) {
-            errorMessage = "Malformed row " + std::to_string(r + 1) + " in '" + settingsPath() + "'.";
-            return false;
-        }
-        if (row[0] == "nextComplaintNum") {
-            if (!parsePositiveInt(row[1], persistedCmpNext)) {
+    for (const auto& kv : settingPairs) {
+        if (kv.first == "nextComplaintNum") {
+            if (!parsePositiveInt(kv.second, persistedCmpNext)) {
                 errorMessage = "Invalid nextComplaintNum in '" + settingsPath() + "'.";
                 return false;
             }
-        } else if (row[0] == "nextEventNum") {
-            if (!parsePositiveInt(row[1], persistedEvtNext)) {
+        } else if (kv.first == "nextEventNum") {
+            if (!parsePositiveInt(kv.second, persistedEvtNext)) {
                 errorMessage = "Invalid nextEventNum in '" + settingsPath() + "'.";
                 return false;
             }
         } else {
-            extraSettings.push_back({row[0], row[1]});
+            extraSettings.push_back(kv);
         }
     }
 
@@ -670,139 +536,18 @@ bool ComplaintRepository::saveAll(const std::vector<Complaint>& complaints,
         cachedExtraSettings = diskExtra;
     }
 
-    struct FilePayload {
-        std::string target;
-        std::string tmp;
-        std::string bak;
-        std::string content;
-        bool hadOriginal = false;
-        bool committed = false;
-    };
-
-    std::vector<FilePayload> files = {
+    std::vector<CsvUtils::StagedFileSpec> files = {
         {complaintsPath(), complaintsPath() + ".tmp", complaintsPath() + ".bak",
-         serializeComplaints(complaints), false, false},
+         serializeComplaints(complaints)},
         {historyPath(), historyPath() + ".tmp", historyPath() + ".bak",
-         serializeHistory(events), false, false},
-        {settingsPath(), settingsPath() + ".tmp", settingsPath() + ".bak",
-         serializeSettings(nextComplaintNum, nextEventNum, extraSettings), false, false}
+         serializeHistory(events)},
+        {settingsPath(), settingsPath() + ".complaint.tmp", settingsPath() + ".complaint.bak",
+         serializeSettings(nextComplaintNum, nextEventNum, extraSettings)}
     };
 
-    if (simulateWriteFailureFlag) {
-        errorMessage = "Simulated file write failure; existing CSV files left untouched.";
-        return false;
-    }
-
-    // Phase 1: Write all .tmp files and create .bak backups of existing originals
-    for (auto& f : files) {
-        if (!writeRawText(f.tmp, f.content, errorMessage)) {
-            for (const auto& cleanup : files) {
-                fs::remove(cleanup.tmp, ec);
-            }
-            return false;
-        }
-
-        f.hadOriginal = fs::exists(f.target, ec);
-        if (ec) {
-            errorMessage = "Unable to inspect target file '" + f.target + "': " + ec.message();
-            for (const auto& cleanup : files) {
-                fs::remove(cleanup.tmp, ec);
-            }
-            return false;
-        }
-        if (f.hadOriginal) {
-            fs::copy_file(f.target, f.bak, fs::copy_options::overwrite_existing, ec);
-            if (ec) {
-                errorMessage = "Failed to create backup '" + f.bak + "': " + ec.message();
-                for (const auto& cleanup : files) {
-                    fs::remove(cleanup.tmp, ec);
-                }
-                return false;
-            }
-        }
-    }
-
-    // Write journal in PREPARED state, then transition to COMMITTING
-    auto buildJournal = [&](const std::string& state) {
-        std::string j = "STATE=" + state + "\n";
-        for (const auto& f : files) {
-            j += f.target + "|" + (f.hadOriginal ? "1" : "0") + "\n";
-        }
-        return j;
-    };
-
-    if (!writeRawText(journalPath(), buildJournal("PREPARED"), errorMessage) ||
-        !writeRawText(journalPath(), buildJournal("COMMITTING"), errorMessage)) {
-        for (const auto& cleanup : files) {
-            fs::remove(cleanup.tmp, ec);
-        }
-        fs::remove(journalPath(), ec);
-        return false;
-    }
-
-    // Phase 2: Replace targets one by one; roll back with checked restoration on failure
-    for (std::size_t i = 0; i < files.size(); ++i) {
-        auto& f = files[i];
-        if (simulateMidCommitCrashFlag && i == 1) {
-            // Simulate abrupt termination after complaints.csv replaced, before history/settings
-            errorMessage = "Simulated mid-commit crash after replacing '" + files[0].target +
-                           "'; commit journal preserved for startup recovery.";
-            return false;
-        }
-
-        fs::rename(f.tmp, f.target, ec);
-        if (ec) {
-            std::string commitErr = "Commit failed for '" + f.target + "': " + ec.message();
-            bool rollbackOk = true;
-            std::string rollbackErr;
-
-            for (const auto& rollback : files) {
-                if (!rollback.committed) {
-                    continue;
-                }
-                std::error_code rbEc;
-                if (rollback.hadOriginal) {
-                    if (!fs::exists(rollback.bak, rbEc) || rbEc) {
-                        rollbackOk = false;
-                        rollbackErr += " Missing backup '" + rollback.bak + "'.";
-                        continue;
-                    }
-                    if (simulateBackupRestoreFailureFlag) {
-                        rollbackOk = false;
-                        rollbackErr += " Simulated backup restore failure for '" + rollback.target + "'.";
-                        continue;
-                    }
-                    fs::copy_file(rollback.bak, rollback.target,
-                                  fs::copy_options::overwrite_existing, rbEc);
-                    if (rbEc) {
-                        rollbackOk = false;
-                        rollbackErr += " Failed restoring '" + rollback.target + "': " + rbEc.message() + ".";
-                    }
-                } else {
-                    fs::remove(rollback.target, rbEc);
-                    if (rbEc) {
-                        rollbackOk = false;
-                        rollbackErr += " Failed removing '" + rollback.target + "': " + rbEc.message() + ".";
-                    }
-                }
-            }
-
-            for (const auto& cleanup : files) {
-                fs::remove(cleanup.tmp, ec);
-            }
-
-            if (rollbackOk) {
-                fs::remove(journalPath(), ec);
-                errorMessage = commitErr + " Rolled back committed files from backup.";
-            } else {
-                errorMessage = commitErr + " CRITICAL: Backup restoration failed:" + rollbackErr;
-            }
-            return false;
-        }
-        f.committed = true;
-    }
-
-    // Phase 3: Commit succeeded; remove journal
-    fs::remove(journalPath(), ec);
-    return true;
+    const std::vector<std::string> owned = {"nextComplaintNum", "nextEventNum"};
+    return CsvUtils::executeStagedCommit(
+        dataDir, ".commit_journal", settingsPath(), files, owned,
+        simulateWriteFailureFlag, simulateMidCommitCrashFlag,
+        simulateBackupRestoreFailureFlag, errorMessage);
 }

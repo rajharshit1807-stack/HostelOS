@@ -1,0 +1,4 @@
+meal,cutoffTime,dayOffset,serviceTime
+Breakfast,22:00,-1,07:30
+Lunch,09:00,0,12:30
+Dinner,16:00,0,19:30
