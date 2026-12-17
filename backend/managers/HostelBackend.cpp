@@ -18,7 +18,8 @@ int HostelBackend::classifyErrorStatus(const std::string& errorMessage, int fall
     }
     if (errorMessage.find("Unauthorized") != std::string::npos ||
         errorMessage.find("Access denied") != std::string::npos ||
-        errorMessage.find("restricted") != std::string::npos) {
+        errorMessage.find("restricted") != std::string::npos ||
+        errorMessage.find("disabled until") != std::string::npos) {
         return 403;
     }
     if (errorMessage.find("already") != std::string::npos ||
@@ -213,6 +214,18 @@ BackendStatus HostelBackend::login(const std::string& identifier,
     if (!initialized) return {false, 500, "Backend is not initialized."};
     std::string err;
     if (!authMgr.login(identifier, password, outSession, err, now, ttlSeconds)) {
+        if (err.find("Too many failed login") != std::string::npos) {
+            return {false, 429, err};
+        }
+        if (err.find("deactivated") != std::string::npos ||
+            err.find("pending") != std::string::npos ||
+            err.find("rejected") != std::string::npos) {
+            return {false, 403, err};
+        }
+        if (err.find("verification error") != std::string::npos ||
+            err.find("Failed") != std::string::npos) {
+            return {false, 500, err};
+        }
         return {false, 401, err};
     }
     return {true, 200, "Login successful."};

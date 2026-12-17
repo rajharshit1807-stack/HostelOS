@@ -43,3 +43,8 @@ data/
 .user_commit_journal
 backend/tests/tmp_*/
 backend/tests/manual_demo_data/
+
+# Restorable downloaded third-party dependencies
+backend/third_party/crow/crow_all.h
+backend/third_party/crow/crow_all.h.sha256
+backend/third_party/crow/LICENSE

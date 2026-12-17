@@ -27,7 +27,12 @@ HostelOS is an independent C++17, OOP, DSA, and CSV-backed hostel management sys
   - **User Management & Authentication (`USER-01..04`)**: `PasswordHasher` using installed **OpenSSL 3.6.3 `libcrypto`** (`EVP_KDF` **Argon2id**, 16-byte CSPRNG salt via `RAND_bytes`, 32-byte derived key, `m=19456` KiB >= 19 MiB, `t=3`, `p=1`, PHC encoding, `CRYPTO_memcmp` constant-time verify, parameter/resource bound validation, CSPRNG hex session tokens), `UserAccount`, `PublicUserView` (hash-free external DTO), `StudentProfile`, `AuthSession`, `UserRepository` (`users.csv`, `students.csv`, `.user_commit_journal`), and `AuthManager` (First-Time Warden bootstrap locked strictly to uninitialized installs, student registration blocked until Warden setup completes, legacy `STU-*`/`WRD-*` ID reservation, Pending/Rejected/inactive gating, last active Warden & active-allocation deactivation guards, canonical account-level failed-login throttling across `userId`/`studentId`/`rollNumber` with bounded unknown tracking, token expiry & logout invalidation).
   - **Analytics & Reporting (`REPORT`)**: Read-only `AnalyticsManager` producing structured DTOs (`ComplaintAnalytics`, `RoomAnalytics`, `MessAnalytics`, `LeaveAnalytics`, `HostelOverview`) from authoritative manager records with safe zero-denominator `N/A` handling, reliable resolution-time checks, clear planned-demand vs. actual-consumption distinction, and formula-safe CSV exports (`CsvUtils::serializeExportRow`).
   - **Unified Backend & Console (`HostelBackend`, `main.cpp`)**: Session-enforced facade entry point across all 7 modules (no raw unauthenticated manager getters exposed to callers) with `std::recursive_mutex` serialization, `PublicUserView` external DTOs, paired student-approval + room-allocation compensating rollback consistency, legacy-ID collision prevention, propagated `finalizeDueMealCounts()` errors, updated authenticated Student & Warden menus, and automated tests (`test_route_management`, `test_auth_management`, `test_analytics_integration`).
-- **Upcoming:** Day 7 — Crow REST API server integration and Vanilla HTML/CSS/JS frontend.
+- **Completed (Day 7 — Crow REST API Server & Security Layer):**
+  - **Dependency Integration (`CrowCpp/Crow v1.3.5` + standalone `Asio 1.38.0-1`)**: Pinned single-header Crow (`backend/third_party/crow/crow_all.h`, BSD 3-Clause License, SHA-256 verified) with `-DASIO_STANDALONE`, retaining zero impact on the independent `hostelos.exe` console build.
+  - **HTTP API Architecture (`backend/api/`, `backend/api_server.cpp`)**: `ApiHelpers` (strict JSON body/query/timestamp validation, 64 KiB body cap, Crow `wvalue` serialization excluding all `passwordHash` values), `AuthMiddleware` (`HttpOnly; SameSite=Lax` session cookies, optional `; Secure` flag for HTTPS, server-bound CSPRNG `X-CSRF-Token` validation, strict trusted-origin CORS allowlisting, constant-time `CRYPTO_memcmp` verification), and `HostelApiServer` exposing all 7 backend modules through authenticated `HostelBackend` calls plus `GET /api/health`.
+  - **Initial Bootstrap Security**: Unrestricted admin bootstrap is never exposed over HTTP; first-time Warden creation stays restricted to trusted local CLI setup (`hostelos_api.exe --setup-warden` or `hostelos.exe`).
+  - **API Testing & Integration Reference**: Live localhost HTTP test suite (`backend/tests/test_api_server.cpp`) verifying auth, cookies, CSRF, CORS, role isolation, concurrent final-bed allocation, all 7 modules, CSV downloads, and restart persistence, documented alongside [docs/FRONTEND_API_GUIDE.md](docs/FRONTEND_API_GUIDE.md).
+- **Upcoming:** Vanilla HTML/CSS/JS Web Frontend connected to the Crow REST API.
 
 ---
 
@@ -41,6 +46,16 @@ HostelOS/
     Warden.h
     Complaint.h
     main.cpp
+    api_server.cpp       # Standalone Crow HTTP/JSON REST API server entry point
+    api/
+      ApiHelpers.h
+      ApiHelpers.cpp
+      AuthMiddleware.h
+      AuthMiddleware.cpp
+      ApiServer.h
+      ApiRoutes.cpp
+    third_party/
+      crow/              # Downloaded Crow v1.3.5 crow_all.h + LICENSE (git-ignored)
     models/
       ComplaintEvent.h
       HostelBlock.h
@@ -111,6 +126,7 @@ HostelOS/
       test_route_management.cpp
       test_auth_management.cpp
       test_analytics_integration.cpp
+      test_api_server.cpp
   samples/
     complaints.csv
     complaint_history.csv
@@ -128,6 +144,7 @@ HostelOS/
   data/                  # Runtime CSVs, backups, and commit journals (git-ignored)
   docs/
     PRD.md
+    FRONTEND_API_GUIDE.md
   README.md
   .gitignore
 ```
@@ -138,11 +155,41 @@ HostelOS/
 
 Requires `g++` supporting C++17 and **OpenSSL 3 `libcrypto`** (`-lcrypto`, verified with MSYS2 UCRT64 `g++` 16.1.0 + OpenSSL 3.6.3 on Windows for native `ARGON2ID` `EVP_KDF` and `RAND_bytes`; ensure the OpenSSL runtime DLL directory is on `PATH` when running binaries).
 
+For the **Crow REST API (`hostelos_api.exe`)**, two additional header-only dependencies are required (console `hostelos.exe` stays independent without them):
+
+1. **Standalone Asio (`1.38.0-1`)**: Install in MSYS2 UCRT64 without upgrading unrelated packages:
+   ```powershell
+   C:\msys64\usr\bin\pacman.exe -S --noconfirm --needed mingw-w64-ucrt-x86_64-asio
+   ```
+2. **Crow (`CrowCpp/Crow v1.3.5`, BSD 3-Clause License)**: Excluded from Git and reproducibly restored to `backend/third_party/crow/`:
+   ```powershell
+   New-Item -ItemType Directory -Force -Path "backend\third_party\crow" | Out-Null
+   curl.exe -fsSL "https://github.com/CrowCpp/Crow/releases/download/v1.3.5/crow_all.h" -o "backend\third_party\crow\crow_all.h"
+   curl.exe -fsSL "https://raw.githubusercontent.com/CrowCpp/Crow/v1.3.5/LICENSE" -o "backend\third_party\crow\LICENSE"
+   # Expected SHA-256 of crow_all.h: 079b1b59cb7c906f5a1a386bf008cde4f5f21b34dc3d783a022bebd8b330f15e
+   (Get-FileHash "backend\third_party\crow\crow_all.h" -Algorithm SHA256).Hash
+   ```
+
 ### Build the Console Application
 
 ```powershell
 g++ -std=c++17 -Wall -Wextra -I backend backend/security/PasswordHasher.cpp backend/storage/CsvUtils.cpp backend/storage/ComplaintRepository.cpp backend/storage/RoomRepository.cpp backend/storage/LeaveRepository.cpp backend/storage/MessRepository.cpp backend/storage/RouteRepository.cpp backend/storage/UserRepository.cpp backend/managers/ComplaintManager.cpp backend/managers/RoomManager.cpp backend/managers/LeaveManager.cpp backend/managers/MessManager.cpp backend/managers/RouteManager.cpp backend/managers/AuthManager.cpp backend/managers/AnalyticsManager.cpp backend/managers/HostelBackend.cpp backend/main.cpp -lcrypto -o backend/hostelos.exe
 ```
+
+### Build & Run the Crow REST API Server
+
+```powershell
+g++ -std=c++17 -Wall -Wextra -DASIO_STANDALONE -D_WIN32_WINNT=0x0A00 -I backend -isystem backend/third_party/crow backend/security/PasswordHasher.cpp backend/storage/CsvUtils.cpp backend/storage/ComplaintRepository.cpp backend/storage/RoomRepository.cpp backend/storage/LeaveRepository.cpp backend/storage/MessRepository.cpp backend/storage/RouteRepository.cpp backend/storage/UserRepository.cpp backend/managers/ComplaintManager.cpp backend/managers/RoomManager.cpp backend/managers/LeaveManager.cpp backend/managers/MessManager.cpp backend/managers/RouteManager.cpp backend/managers/AuthManager.cpp backend/managers/AnalyticsManager.cpp backend/managers/HostelBackend.cpp backend/api/ApiHelpers.cpp backend/api/AuthMiddleware.cpp backend/api/ApiRoutes.cpp backend/api_server.cpp -lcrypto -lws2_32 -lmswsock -o backend/hostelos_api.exe
+```
+
+Run trusted local CLI first-time Warden bootstrap once (required before HTTP registration/login), then start the localhost server (default `http://127.0.0.1:8080`):
+
+```powershell
+.\backend\hostelos_api.exe --setup-warden
+.\backend\hostelos_api.exe
+```
+
+Available flags: `--data-dir <path>`, `--host <ip>` (default `127.0.0.1`), `--port <1-65535>` (default `8080`), `--origin <url>`, `--secure-cookies` (enable when terminating HTTPS), `--setup-warden`. For any future LAN/network deployment beyond localhost, place a TLS reverse proxy (Nginx/Caddy) in front of the server, bind `--host 127.0.0.1`, run with `--secure-cookies`, and configure exact HTTPS `--origin` values.
 
 ### Run the Console Application
 
@@ -202,6 +249,10 @@ g++ -std=c++17 -Wall -Wextra -I backend backend/security/PasswordHasher.cpp back
 # 10. Analytics & Unified HostelBackend Integration (Empty/NA, Pair Rollback, Authz, All 7 Modules)
 g++ -std=c++17 -Wall -Wextra -I backend backend/security/PasswordHasher.cpp backend/storage/CsvUtils.cpp backend/storage/ComplaintRepository.cpp backend/storage/RoomRepository.cpp backend/storage/LeaveRepository.cpp backend/storage/MessRepository.cpp backend/storage/RouteRepository.cpp backend/storage/UserRepository.cpp backend/managers/ComplaintManager.cpp backend/managers/RoomManager.cpp backend/managers/LeaveManager.cpp backend/managers/MessManager.cpp backend/managers/RouteManager.cpp backend/managers/AuthManager.cpp backend/managers/AnalyticsManager.cpp backend/managers/HostelBackend.cpp backend/tests/test_analytics_integration.cpp -lcrypto -o backend/tests/test_analytics_integration.exe
 .\backend\tests\test_analytics_integration.exe
+
+# 11. Live Crow REST API Integration & Concurrency Tests (Auth/Cookies/CSRF/CORS, All Modules, Restarts)
+g++ -std=c++17 -Wall -Wextra -DASIO_STANDALONE -D_WIN32_WINNT=0x0A00 -I backend -isystem backend/third_party/crow backend/security/PasswordHasher.cpp backend/storage/CsvUtils.cpp backend/storage/ComplaintRepository.cpp backend/storage/RoomRepository.cpp backend/storage/LeaveRepository.cpp backend/storage/MessRepository.cpp backend/storage/RouteRepository.cpp backend/storage/UserRepository.cpp backend/managers/ComplaintManager.cpp backend/managers/RoomManager.cpp backend/managers/LeaveManager.cpp backend/managers/MessManager.cpp backend/managers/RouteManager.cpp backend/managers/AuthManager.cpp backend/managers/AnalyticsManager.cpp backend/managers/HostelBackend.cpp backend/api/ApiHelpers.cpp backend/api/AuthMiddleware.cpp backend/api/ApiRoutes.cpp backend/tests/test_api_server.cpp -lcrypto -lws2_32 -lmswsock -o backend/tests/test_api_server.exe
+.\backend\tests\test_api_server.exe
 ```
 
 ---
@@ -245,15 +296,37 @@ Runtime data is stored in `data/` (excluded from Git via `.gitignore`).
 
 ---
 
-## Proposed Crow REST API Mapping (Day 7)
+## Crow REST API Reference (`http://127.0.0.1:8080`)
 
-`HostelBackend` (`backend/managers/HostelBackend.h`) exposes session-authorized methods returning `BackendStatus` (`httpStatus` + structured DTOs) directly mappable to Crow routes:
+All protected routes extract `hostelos_session` (`HttpOnly; SameSite=Lax`), enforce role and record ownership inside `HostelBackend`, and require `X-CSRF-Token` matching `hostelos_csrf` for state-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`). Initial Warden bootstrap is restricted to local CLI (`--setup-warden`); `POST /api/auth/setup-warden` is intentionally disabled. See [docs/FRONTEND_API_GUIDE.md](docs/FRONTEND_API_GUIDE.md) for Vanilla JS `fetch` integration details.
 
-- Auth & Users: `POST /api/auth/setup-warden`, `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/me`, `PATCH /api/me`, `POST /api/me/password`, `GET /api/students`, `PATCH /api/students/:id/approval`, `PATCH /api/users/:id/active`, `POST /api/wardens`
-- Complaints: `GET/POST /api/complaints`, `GET /api/complaints/:id`, `PATCH /api/complaints/:id/status`, `PATCH /api/complaints/:id/priority`, `POST /api/complaints/undo`, `GET /api/complaints/:id/history`
-- Rooms: `GET/POST /api/blocks`, `PATCH /api/blocks/:id/node`, `PATCH /api/blocks/:id/active`, `GET/POST /api/rooms`, `PATCH /api/rooms/:id`, `POST /api/allocations`, `DELETE /api/allocations/:studentId`, `GET/POST /api/transfers`, `PATCH /api/transfers/:id/decision`
-- Mess & Leave: `GET/PUT /api/mess/menu`, `PUT /api/mess/deadlines`, `GET/POST/DELETE /api/mess/preferences`, `GET /api/mess/counts`, `GET/POST/PATCH/DELETE /api/leaves`, `PATCH /api/leaves/:id/decision`
-- Routing & Reports (Warden only): `GET/POST/PATCH/DELETE /api/campus/nodes`, `POST/PATCH/DELETE /api/campus/edges`, `GET /api/routes`, `GET /api/routes/complaint/:id`, `GET /api/reports/overview`, `GET /api/reports/complaints`, `GET /api/reports/rooms`, `GET /api/reports/mess`, `GET /api/reports/leaves`, `GET /api/reports/export/:type`
+- **System**: `GET /api/health` (Public health status, no sensitive details)
+- **Auth & Users**: `POST /api/auth/register` (Public after CLI bootstrap), `POST /api/auth/login` (Public), `POST /api/auth/logout` (Auth+CSRF), `GET /api/me` (Auth), `PATCH /api/me` (Auth+CSRF), `POST /api/me/password` (Auth+CSRF), `GET /api/students` (Warden), `PATCH /api/students/:id/approval` (Warden+CSRF), `GET /api/users` (Warden, `PublicUserView`), `PATCH /api/users/:id/active` (Warden+CSRF), `POST /api/wardens` (Warden+CSRF)
+- **Complaints**: `POST /api/complaints` (Student+CSRF), `GET /api/complaints` (Auth, role-filtered), `GET /api/complaints/prioritized` (Warden), `GET /api/complaints/:id` & `GET /api/complaints/:id/history` (Owner Student or Warden), `PATCH /api/complaints/:id/status` (Warden+CSRF), `PATCH /api/complaints/:id/priority` (Warden+CSRF), `POST /api/complaints/undo` (Warden+CSRF)
+- **Rooms & Transfers**: `GET /api/blocks` (Warden), `POST /api/blocks` (Warden+CSRF), `PATCH /api/blocks/:id/node` & `/active` (Warden+CSRF), `GET /api/rooms` (Student sees `RoomAvailabilityView` without `occupantIds`; Warden sees occupants), `GET /api/rooms/my` (Student), `POST /api/rooms` & `PATCH /api/rooms/:id` (Warden+CSRF), `POST /api/allocations`, `DELETE /api/allocations/:studentId`, `GET /api/allocations/history` (Warden), `GET /api/transfers` (Role-filtered), `POST /api/transfers` (Student+CSRF), `PATCH /api/transfers/:id/decision` (Warden+CSRF)
+- **Mess Management**: `GET /api/mess/menu` (Auth), `PUT /api/mess/menu` & `PUT /api/mess/deadlines` (Warden+CSRF), `GET /api/mess/preferences` (Student), `PUT /api/mess/preferences`, `POST /api/mess/preferences/opt-out`, `DELETE /api/mess/preferences/opt-out` (Student+CSRF), `GET /api/mess/demand` & `GET /api/mess/counts` (`?format=json|csv`, Warden)
+- **Leave Management**: `GET /api/leaves` (Role-filtered; Warden supports `?scope=pending|active|all`), `GET /api/leaves/:id` (Owner Student), `POST /api/leaves` (Student+CSRF), `PATCH /api/leaves/:id` & `DELETE /api/leaves/:id` (Owner Student+CSRF, Pending only), `PATCH /api/leaves/:id/decision` (Warden+CSRF)
+- **Campus Routing (Warden Only)**: `GET /api/campus`, `POST /api/campus/nodes`, `PATCH /api/campus/nodes/:id`, `DELETE /api/campus/nodes/:id`, `POST/PATCH/DELETE /api/campus/edges`, `GET /api/routes?from=&to=`, `GET /api/routes/complaint/:complaintId?from=`
+- **Analytics & CSV Export (Warden Only)**: `GET /api/reports/overview`, `GET /api/reports/complaints`, `GET /api/reports/rooms`, `GET /api/reports/mess`, `GET /api/reports/leaves`, `GET /api/reports/export/:type` (`overview|complaints|rooms|mess|leaves`)
+
+### Example Login + CSRF Authenticated Request
+
+```json
+// POST /api/auth/login -> 200 OK (+ Set-Cookie: hostelos_session=...; HttpOnly; SameSite=Lax, hostelos_csrf=...; SameSite=Lax)
+// Request:  { "identifier": "WRD-101", "password": "<password>" }
+// Response:
+{
+  "ok": true,
+  "message": "Login successful.",
+  "role": "Warden",
+  "csrfToken": "a1b2c3...",
+  "user": { "userId": "WRD-101", "name": "Dr. Warden", "role": "Warden", "approvalStatus": "Approved", "active": true }
+}
+
+// POST /api/blocks (Header: Cookie: hostelos_session=...; hostelos_csrf=... | X-CSRF-Token: a1b2c3...)
+// Request:  { "name": "Block A" }
+// Response (201 Created): { "ok": true, "message": "Hostel block created.", "blockId": "BLK-101" }
+```
 
 ---
 
@@ -261,7 +334,7 @@ Runtime data is stored in `data/` (excluded from Git via `.gitignore`).
 
 - **Single-process persistence only (not crash-atomic across multi-file CSVs)**: `HostelBackend` uses an in-process `std::recursive_mutex` to serialize multi-threaded Crow worker access within one running server process; multi-process concurrent writes are unsupported, and multi-file/cross-repository commits rely on staged backups and best-effort startup journal recovery rather than OS-level atomic transactions.
 - **Legacy upgrade ID reconciliation**: When upgrading Day 5 data directories that lack `users.csv`/`students.csv`, `HostelBackend::initialize()` automatically scans `complaints.csv`, `complaint_history.csv`, `room_allocations.csv`, `room_transfers.csv`, `leave_requests.csv`, and `meal_preferences.csv` to reserve pre-existing `STU-*`/`WRD-*` identifiers and advance counters so new registrations never collide with or inherit historical records. Existing legacy student identities should be reconciled deliberately via verified onboarding/admin record import rather than automated ID matching.
-- **Day 7 Crow API boundary**: Future HTTP route handlers must authenticate exclusively via `HostelBackend` session-validated methods, respect `canRegisterInitialWarden()` / `registerInitialWarden()` single-bootstrap rules, and return `PublicUserView` rather than internal `UserAccount` credentials.
+- **API boundary & HTTP security**: `HostelBackend` omits raw manager accessors; Crow handlers authenticate via `HttpOnly` session cookies and bound `X-CSRF-Token` headers, reject untrusted `Origin` values, return `PublicUserView` without hashes, and require trusted local CLI setup (`--setup-warden`) before HTTP registration/login is active.
 - Sessions are kept in memory (`AuthManager::activeSessions`) and expire across backend restarts (requiring users to log in again after server reboot).
 - Leave Management tracks scheduled windows (`Pending`, `Approved`, `Rejected`, `Cancelled`) per PRD v2.0; physical gate check-out/check-in is out of scope.
-- Crow HTTP server and HTML/CSS/JS frontend remain to be implemented in Day 7.
+- Vanilla HTML/CSS/JS frontend remains to be implemented in the next stage.
