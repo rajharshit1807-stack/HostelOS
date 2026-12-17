@@ -183,6 +183,9 @@ public:
     std::string exportFinalizedCountsReportCsv(const std::string& fromDate = "",
                                              const std::string& toDate = "",
                                              const std::string& mealFilter = "") const;
+
+    // Returns all unique student IDs referenced in persisted meal preferences
+    std::vector<std::string> getReferencedStudentIds() const;
 };
 
 #endif

@@ -827,3 +827,14 @@ std::string MessManager::exportFinalizedCountsReportCsv(const std::string& fromD
     }
     return out;
 }
+
+std::vector<std::string> MessManager::getReferencedStudentIds() const {
+    std::unordered_set<std::string> seen;
+    std::vector<std::string> result;
+    for (const MealPreference& pref : preferences) {
+        if (seen.insert(pref.getStudentId()).second) {
+            result.push_back(pref.getStudentId());
+        }
+    }
+    return result;
+}

@@ -15,7 +15,9 @@ const std::vector<std::string> KNOWN_JOURNAL_NAMES = {
     ".commit_journal",
     ".room_commit_journal",
     ".mess_commit_journal",
-    ".leave_commit_journal"
+    ".leave_commit_journal",
+    ".route_commit_journal",
+    ".user_commit_journal"
 };
 
 bool isLeapYear(int year) {

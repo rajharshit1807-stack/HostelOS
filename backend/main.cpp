@@ -1,28 +1,16 @@
 #include <cctype>
 #include <ctime>
+#include <iomanip>
 #include <iostream>
+#include <sstream>
 #include <string>
 #include <vector>
-#include "Student.h"
-#include "Warden.h"
-#include "Complaint.h"
-#include "models/ComplaintEvent.h"
-#include "models/HostelBlock.h"
-#include "models/Room.h"
-#include "models/RoomAllocation.h"
-#include "models/RoomTransferRequest.h"
-#include "models/MessMenuEntry.h"
-#include "models/MealDeadline.h"
-#include "models/MealPreference.h"
-#include "models/MealCountRecord.h"
-#include "models/LeaveRequest.h"
-#include "managers/ComplaintManager.h"
-#include "managers/RoomManager.h"
-#include "managers/LeaveManager.h"
-#include "managers/MessManager.h"
+#include "managers/HostelBackend.h"
 #include "storage/CsvUtils.h"
 
 using namespace std;
+
+namespace {
 
 string trimWhitespace(const string& text) {
     size_t start = 0;
@@ -36,7 +24,6 @@ string trimWhitespace(const string& text) {
     return text.substr(start, end - start);
 }
 
-// Reads a full line; sets reachedEof=true if input stream ends
 bool readLineSafe(string& outLine, bool& reachedEof) {
     if (!getline(cin, outLine)) {
         reachedEof = true;
@@ -46,7 +33,6 @@ bool readLineSafe(string& outLine, bool& reachedEof) {
     return true;
 }
 
-// Parses a menu choice strictly within [minChoice, maxChoice] (rejects "1abc", blanks, etc.)
 bool readMenuChoice(int minChoice, int maxChoice, int& outChoice, bool& reachedEof) {
     string trimmed;
     if (!readLineSafe(trimmed, reachedEof)) {
@@ -72,15 +58,10 @@ bool readMenuChoice(int minChoice, int maxChoice, int& outChoice, bool& reachedE
     return true;
 }
 
-// Reads a non-negative integer (e.g., capacity or optional filter); blank returns defaultVal
-bool readOptionalNonNegativeInt(int defaultVal, int& outVal, bool& reachedEof) {
+bool readPositiveLongLong(long long& outVal, bool& reachedEof) {
     string trimmed;
-    if (!readLineSafe(trimmed, reachedEof)) {
+    if (!readLineSafe(trimmed, reachedEof) || trimmed.empty()) {
         return false;
-    }
-    if (trimmed.empty()) {
-        outVal = defaultVal;
-        return true;
     }
     long long val = 0;
     for (char ch : trimmed) {
@@ -88,203 +69,13 @@ bool readOptionalNonNegativeInt(int defaultVal, int& outVal, bool& reachedEof) {
             return false;
         }
         val = val * 10 + (ch - '0');
-        if (val > 1000000LL) {
+        if (val > 1000000000LL) {
             return false;
         }
     }
-    outVal = static_cast<int>(val);
+    if (val <= 0) return false;
+    outVal = val;
     return true;
-}
-
-string formatDuration(long long seconds) {
-    if (seconds < 0) {
-        return "N/A";
-    }
-    long long hours = seconds / 3600;
-    long long mins = (seconds % 3600) / 60;
-    long long secs = seconds % 60;
-    return to_string(hours) + "h " + to_string(mins) + "m " + to_string(secs) + "s";
-}
-
-void showWelcomeMessage() {
-    cout << "======================================================\n";
-    cout << "              Welcome to HostelOS (v2.0)              \n";
-    cout << "    Smart Hostel Management (OOP + DSA + CSV Layer)   \n";
-    cout << "======================================================\n";
-}
-
-void printComplaintDetailed(const Complaint& c, time_t now) {
-    c.displayComplaint(now);
-    if (c.isEscalated(now)) {
-        cout << "Overdue Duration : " << formatDuration(c.getOverdueSeconds(now)) << "\n";
-    }
-    if (c.getStatus() == "Resolved") {
-        cout << "Resolution Time  : " << formatDuration(c.getResolutionDurationSeconds()) << "\n";
-        cout << "Deadline Met?    : " << (c.wasDeadlineMissed() ? "No (Missed)" : "Yes (On Time)") << "\n";
-    }
-}
-
-void printComplaintListSummary(const vector<Complaint>& list, time_t now) {
-    if (list.empty()) {
-        cout << "No complaints found.\n";
-        return;
-    }
-    for (const Complaint& c : list) {
-        cout << "------------------------------------------------------\n";
-        printComplaintDetailed(c, now);
-    }
-    cout << "------------------------------------------------------\n";
-}
-
-bool selectCategoryAndIssue(string& outCategory, string& outIssue, bool& reachedEof) {
-    cout << "\nSelect Complaint Category:\n";
-    cout << "1. Electrical\n";
-    cout << "2. Plumbing\n";
-    cout << "3. Furniture\n";
-    cout << "4. Cleaning\n";
-    cout << "Enter category (1-4): ";
-
-    int catChoice = 0;
-    if (!readMenuChoice(1, 4, catChoice, reachedEof)) {
-        return false;
-    }
-
-    vector<string> issues;
-    if (catChoice == 1) {
-        outCategory = "Electrical";
-        issues = {"Short circuit", "Exposed live wire", "Complete room power failure", "Faulty tubelight", "Other"};
-    } else if (catChoice == 2) {
-        outCategory = "Plumbing";
-        issues = {"Severe flooding", "Water supply unavailable", "Overflowing toilet", "Leaking tap", "Other"};
-    } else if (catChoice == 3) {
-        outCategory = "Furniture";
-        issues = {"Unsafe bed", "Collapsed bed", "Broken study table", "Loose drawer handle", "Other"};
-    } else {
-        outCategory = "Cleaning";
-        issues = {"Hazardous waste", "Routine room cleaning", "Other"};
-    }
-
-    cout << "\nSelect Specific Issue:\n";
-    for (size_t i = 0; i < issues.size(); ++i) {
-        cout << (i + 1) << ". " << issues[i] << "\n";
-    }
-    cout << "Enter issue (1-" << issues.size() << "): ";
-
-    int issueChoice = 0;
-    if (!readMenuChoice(1, static_cast<int>(issues.size()), issueChoice, reachedEof)) {
-        return false;
-    }
-
-    if (issues[static_cast<size_t>(issueChoice - 1)] == "Other") {
-        cout << "Enter specific issue title (provisional P3 & warden review unless safety hazard): ";
-        string customIssue;
-        if (!readLineSafe(customIssue, reachedEof) || customIssue.empty()) {
-            return false;
-        }
-        outIssue = customIssue;
-    } else {
-        outIssue = issues[static_cast<size_t>(issueChoice - 1)];
-    }
-    return true;
-}
-
-void runStudentRoomSubmenu(RoomManager& roomManager, const Student& student, bool& reachedEof) {
-    bool inMenu = true;
-    while (inMenu) {
-        cout << "\n--- Student Room Management (" << student.getUserId() << ") ---\n";
-        cout << "1. View available rooms\n";
-        cout << "2. Search / filter rooms\n";
-        cout << "3. View my current room & allocation history\n";
-        cout << "4. Request room transfer\n";
-        cout << "5. View my transfer requests\n";
-        cout << "6. Back to Student Menu\n";
-        cout << "Enter choice (1-6): ";
-
-        int choice = 0;
-        if (!readMenuChoice(1, 6, choice, reachedEof)) {
-            if (reachedEof) return;
-            cout << "Invalid input. Please enter a number from 1 to 6.\n";
-            continue;
-        }
-
-        if (choice == 1) {
-            vector<RoomAvailabilityView> views = roomManager.getPublicRooms(true);
-            cout << "\n--- Available Rooms ---\n";
-            if (views.empty()) {
-                cout << "No available rooms at the moment.\n";
-            } else {
-                for (const auto& v : views) v.display();
-            }
-        } else if (choice == 2) {
-            string blockFilter, roomNoFilter, availChoice;
-            int minCap = 0;
-            cout << "Filter by Block ID or Name (blank for any): ";
-            if (!readLineSafe(blockFilter, reachedEof)) return;
-            cout << "Filter by Room Number (blank for any): ";
-            if (!readLineSafe(roomNoFilter, reachedEof)) return;
-            cout << "Minimum capacity (blank for any): ";
-            if (!readOptionalNonNegativeInt(0, minCap, reachedEof)) {
-                if (reachedEof) return;
-                cout << "Invalid capacity number.\n";
-                continue;
-            }
-            cout << "Show only rooms with available beds? (y/n): ";
-            if (!readLineSafe(availChoice, reachedEof)) return;
-            bool onlyAvail = (!availChoice.empty() && (availChoice[0] == 'y' || availChoice[0] == 'Y'));
-
-            vector<RoomAvailabilityView> views = roomManager.getPublicRooms(
-                onlyAvail, blockFilter, roomNoFilter, minCap);
-            if (views.empty()) {
-                cout << "No matching rooms found.\n";
-            } else {
-                for (const auto& v : views) v.display();
-            }
-        } else if (choice == 3) {
-            string roomDisp, roomId;
-            cout << "\n--- Current Room Allocation ---\n";
-            if (roomManager.getStudentActiveRoomDisplay(student.getUserId(), roomDisp, roomId)) {
-                cout << "Allocated Room: " << roomDisp << " (Room ID: " << roomId << ")\n";
-            } else {
-                cout << "Status: Currently Unallocated.\n";
-            }
-            vector<RoomAllocation> hist;
-            string err;
-            if (roomManager.getStudentAllocationHistory(student.getUserId(), student.getUserId(), hist, err)) {
-                cout << "\n--- Allocation History ---\n";
-                if (hist.empty()) {
-                    cout << "No allocation records.\n";
-                } else {
-                    for (const auto& a : hist) a.display();
-                }
-            }
-        } else if (choice == 4) {
-            string toRoomId, reason, trfId, err;
-            cout << "Enter target Room ID (e.g., RM-1002): ";
-            if (!readLineSafe(toRoomId, reachedEof)) return;
-            cout << "Enter reason for transfer: ";
-            if (!readLineSafe(reason, reachedEof)) return;
-            if (roomManager.requestTransfer(student.getUserId(), toRoomId, reason, trfId, err)) {
-                cout << "Transfer request submitted! Request ID: " << trfId << " (Status: Pending)\n";
-            } else {
-                cout << "Transfer request failed: " << err << "\n";
-            }
-        } else if (choice == 5) {
-            vector<RoomTransferRequest> trfs;
-            string err;
-            if (roomManager.getStudentTransferHistory(student.getUserId(), student.getUserId(), trfs, err)) {
-                cout << "\n--- My Transfer Requests ---\n";
-                if (trfs.empty()) {
-                    cout << "No transfer requests found.\n";
-                } else {
-                    for (const auto& t : trfs) t.display();
-                }
-            } else {
-                cout << err << "\n";
-            }
-        } else if (choice == 6) {
-            inMenu = false;
-        }
-    }
 }
 
 bool readLocalDateTimeUtc(const string& prompt,
@@ -315,836 +106,934 @@ bool readLocalDateTimeUtc(const string& prompt,
     return true;
 }
 
-void runStudentMessSubmenu(MessManager& messManager, const Student& student, bool& reachedEof) {
+string formatDuration(long long seconds) {
+    if (seconds < 0) return "N/A";
+    long long hours = seconds / 3600;
+    long long mins = (seconds % 3600) / 60;
+    long long secs = seconds % 60;
+    return to_string(hours) + "h " + to_string(mins) + "m " + to_string(secs) + "s";
+}
+
+string formatPercentOrNa(bool hasValue, double val) {
+    if (!hasValue) return "N/A";
+    ostringstream oss;
+    oss << fixed << setprecision(2) << val << "%";
+    return oss.str();
+}
+
+void printComplaintDetailed(const Complaint& c, time_t now) {
+    c.displayComplaint(now);
+    if (c.isEscalated(now)) {
+        cout << "Overdue Duration : " << formatDuration(c.getOverdueSeconds(now)) << "\n";
+    }
+    if (c.getStatus() == "Resolved") {
+        cout << "Resolution Time  : " << formatDuration(c.getResolutionDurationSeconds()) << "\n";
+        cout << "Deadline Met?    : " << (c.wasDeadlineMissed() ? "No (Missed)" : "Yes (On Time)") << "\n";
+    }
+}
+
+void printComplaintList(const vector<Complaint>& list, time_t now) {
+    if (list.empty()) {
+        cout << "No complaints found.\n";
+        return;
+    }
+    for (const Complaint& c : list) {
+        cout << "------------------------------------------------------\n";
+        printComplaintDetailed(c, now);
+    }
+    cout << "------------------------------------------------------\n";
+}
+
+void printShortestRoute(const ShortestPathResult& route) {
+    if (!route.success) {
+        cout << "Route lookup error: " << route.errorMessage << "\n";
+        return;
+    }
+    if (!route.reachable) {
+        cout << "No route available: " << route.errorMessage << "\n";
+        return;
+    }
+    cout << "\n--- Shortest Campus Route (Total: " << route.totalDistanceMetres << " m) ---\n";
+    for (size_t i = 0; i < route.path.size(); ++i) {
+        cout << "  " << (i + 1) << ". [" << route.path[i].nodeId << "] "
+             << route.path[i].name << " (" << route.path[i].type
+             << ") - cumulative: " << route.path[i].cumulativeDistanceMetres << " m\n";
+    }
+}
+
+bool selectCategoryAndIssue(string& outCategory, string& outIssue, bool& reachedEof) {
+    cout << "\nSelect Complaint Category:\n"
+         << "1. Electrical\n2. Plumbing\n3. Furniture\n4. Cleaning\nEnter category (1-4): ";
+    int catChoice = 0;
+    if (!readMenuChoice(1, 4, catChoice, reachedEof)) {
+        return false;
+    }
+
+    vector<string> issues;
+    if (catChoice == 1) {
+        outCategory = "Electrical";
+        issues = {"Short circuit", "Exposed live wire", "Complete room power failure", "Faulty tubelight", "Other"};
+    } else if (catChoice == 2) {
+        outCategory = "Plumbing";
+        issues = {"Severe flooding", "Water supply unavailable", "Overflowing toilet", "Leaking tap", "Other"};
+    } else if (catChoice == 3) {
+        outCategory = "Furniture";
+        issues = {"Unsafe bed", "Collapsed bed", "Broken study table", "Loose drawer handle", "Other"};
+    } else {
+        outCategory = "Cleaning";
+        issues = {"Hazardous waste", "Routine room cleaning", "Other"};
+    }
+
+    cout << "\nSelect Specific Issue:\n";
+    for (size_t i = 0; i < issues.size(); ++i) {
+        cout << (i + 1) << ". " << issues[i] << "\n";
+    }
+    cout << "Enter issue (1-" << issues.size() << "): ";
+    int issueChoice = 0;
+    if (!readMenuChoice(1, static_cast<int>(issues.size()), issueChoice, reachedEof)) {
+        return false;
+    }
+
+    if (issues[static_cast<size_t>(issueChoice - 1)] == "Other") {
+        cout << "Enter specific issue title (provisional P3 unless safety hazard): ";
+        string customIssue;
+        if (!readLineSafe(customIssue, reachedEof) || customIssue.empty()) {
+            return false;
+        }
+        outIssue = customIssue;
+    } else {
+        outIssue = issues[static_cast<size_t>(issueChoice - 1)];
+    }
+    return true;
+}
+
+void runProfileMenu(HostelBackend& backend, const string& token, bool& reachedEof) {
     bool inMenu = true;
     while (inMenu) {
-        cout << "\n--- Student Mess Management (" << student.getUserId() << ") ---\n";
-        cout << "1. View weekly mess menu & opt-out deadlines\n";
-        cout << "2. Opt out of a meal\n";
-        cout << "3. Cancel a meal opt-out\n";
-        cout << "4. View my meal opt-out preferences\n";
-        cout << "5. Back to Student Menu\n";
-        cout << "Enter choice (1-5): ";
-
-        int choice = 0;
-        if (!readMenuChoice(1, 5, choice, reachedEof)) {
+        cout << "\n--- My Profile ---\n"
+             << "1. View profile\n2. Update name\n3. Change password\n4. Back\nEnter choice (1-4): ";
+        int ch = 0;
+        if (!readMenuChoice(1, 4, ch, reachedEof)) {
             if (reachedEof) return;
-            cout << "Invalid input. Please enter a number from 1 to 5.\n";
+            cout << "Invalid choice.\n";
             continue;
         }
+        if (ch == 1) {
+            PublicUserView u;
+            StudentProfile s;
+            bool hasStu = false;
+            BackendStatus st = backend.getOwnProfile(token, u, s, hasStu);
+            if (!st.ok) {
+                cout << "Failed: " << st.message << "\n";
+                continue;
+            }
+            u.display();
+            if (hasStu) s.display();
+        } else if (ch == 2) {
+            string newName;
+            cout << "Enter updated full name: ";
+            if (!readLineSafe(newName, reachedEof)) return;
+            BackendStatus st = backend.updateOwnName(token, newName);
+            cout << (st.ok ? "Name updated successfully.\n" : ("Failed: " + st.message + "\n"));
+        } else if (ch == 3) {
+            string curPass, newPass;
+            cout << "Enter current password: ";
+            if (!readLineSafe(curPass, reachedEof)) return;
+            cout << "Enter new password (min 8 chars): ";
+            if (!readLineSafe(newPass, reachedEof)) return;
+            BackendStatus st = backend.changePassword(token, curPass, newPass);
+            cout << (st.ok ? "Password updated successfully.\n" : ("Failed: " + st.message + "\n"));
+        } else {
+            inMenu = false;
+        }
+    }
+}
 
-        if (choice == 1) {
-            cout << "Filter by weekday (Monday..Sunday, blank for all): ";
+void runStudentRoomSubmenu(HostelBackend& backend, const string& token, bool& reachedEof) {
+    bool inMenu = true;
+    while (inMenu) {
+        cout << "\n--- Student Room Portal ---\n"
+             << "1. View my room & allocation history\n"
+             << "2. Browse available rooms (privacy-safe)\n"
+             << "3. Submit room transfer request\n"
+             << "4. View my transfer history\n"
+             << "5. Back\nEnter choice (1-5): ";
+        int ch = 0;
+        if (!readMenuChoice(1, 5, ch, reachedEof)) {
+            if (reachedEof) return;
+            cout << "Invalid choice.\n";
+            continue;
+        }
+        if (ch == 1) {
+            bool hasRoom = false;
+            string disp, rId;
+            backend.getOwnActiveRoomDisplay(token, hasRoom, disp, rId);
+            cout << "Current Room: " << (hasRoom ? (disp + " (" + rId + ")") : "Unallocated") << "\n";
+            vector<RoomAllocation> allocs;
+            vector<RoomTransferRequest> trfs;
+            BackendStatus st = backend.getOwnRoomHistory(token, allocs, trfs);
+            if (!st.ok) { cout << "Failed: " << st.message << "\n"; continue; }
+            for (const auto& a : allocs) a.display();
+        } else if (ch == 2) {
+            vector<RoomAvailabilityView> rms;
+            BackendStatus st = backend.getPublicRooms(token, false, "", "", 0, rms);
+            if (!st.ok) { cout << "Failed: " << st.message << "\n"; continue; }
+            if (rms.empty()) cout << "No active rooms configured yet.\n";
+            for (const auto& r : rms) r.display();
+        } else if (ch == 3) {
+            string toRmId, reason, trfId;
+            cout << "Enter target Room ID (e.g., RM-1002): ";
+            if (!readLineSafe(toRmId, reachedEof)) return;
+            cout << "Enter reason for transfer: ";
+            if (!readLineSafe(reason, reachedEof)) return;
+            BackendStatus st = backend.requestRoomTransfer(token, toRmId, reason, trfId);
+            cout << (st.ok ? ("Transfer submitted: " + trfId + "\n") : ("Failed: " + st.message + "\n"));
+        } else if (ch == 4) {
+            vector<RoomAllocation> allocs;
+            vector<RoomTransferRequest> trfs;
+            BackendStatus st = backend.getOwnRoomHistory(token, allocs, trfs);
+            if (!st.ok) { cout << "Failed: " << st.message << "\n"; continue; }
+            if (trfs.empty()) cout << "No transfer requests.\n";
+            for (const auto& t : trfs) t.display();
+        } else {
+            inMenu = false;
+        }
+    }
+}
+
+void runStudentMessSubmenu(HostelBackend& backend, const string& token, bool& reachedEof) {
+    bool inMenu = true;
+    while (inMenu) {
+        cout << "\n--- Student Mess Management ---\n"
+             << "1. View weekly menu & deadlines\n2. Opt out of a meal\n3. Cancel meal opt-out\n"
+             << "4. View my meal preferences\n5. Back\nEnter choice (1-5): ";
+        int ch = 0;
+        if (!readMenuChoice(1, 5, ch, reachedEof)) {
+            if (reachedEof) return;
+            cout << "Invalid choice.\n";
+            continue;
+        }
+        if (ch == 1) {
             string dayFilter;
+            cout << "Weekday filter (blank for all): ";
             if (!readLineSafe(dayFilter, reachedEof)) return;
-            cout << "\n--- Weekly Mess Menu ---\n";
-            vector<MessMenuEntry> entries = messManager.getWeeklyMenu(dayFilter);
-            if (entries.empty()) cout << "No menu entries match filter.\n";
-            for (const auto& e : entries) e.display();
-
-            cout << "\n--- Meal Deadlines (Asia/Kolkata UTC+05:30) ---\n";
-            for (const auto& d : messManager.getAllDeadlines()) d.display();
-        } else if (choice == 2 || choice == 3) {
-            string mealDate, meal, err;
+            vector<MessMenuEntry> menu;
+            vector<MealDeadline> dls;
+            BackendStatus st = backend.getWeeklyMenu(token, dayFilter, menu, dls);
+            if (!st.ok) { cout << "Failed: " << st.message << "\n"; continue; }
+            for (const auto& e : menu) e.display();
+            cout << "\n--- Deadlines (Asia/Kolkata UTC+05:30) ---\n";
+            for (const auto& d : dls) d.display();
+        } else if (ch == 2 || ch == 3) {
+            string mealDate, meal;
             cout << "Enter meal date (YYYY-MM-DD): ";
             if (!readLineSafe(mealDate, reachedEof)) return;
             cout << "Enter meal (Breakfast / Lunch / Dinner): ";
             if (!readLineSafe(meal, reachedEof)) return;
-
-            if (choice == 2) {
-                if (messManager.optOutMeal(student.getUserId(), mealDate, meal, err)) {
-                    cout << "Opt-out saved for " << meal << " on " << mealDate << ".\n";
-                } else {
-                    cout << "Opt-out failed: " << err << "\n";
-                }
-            } else {
-                if (messManager.cancelOptOut(student.getUserId(), mealDate, meal, err)) {
-                    cout << "Opt-out cancelled (marked attending) for " << meal << " on " << mealDate << ".\n";
-                } else {
-                    cout << "Cancellation failed: " << err << "\n";
-                }
-            }
-        } else if (choice == 4) {
+            BackendStatus st = (ch == 2)
+                ? backend.optOutMeal(token, mealDate, meal)
+                : backend.cancelMealOptOut(token, mealDate, meal);
+            cout << (st.ok ? (st.message + "\n") : ("Failed: " + st.message + "\n"));
+        } else if (ch == 4) {
             vector<MealPreference> prefs;
-            string err;
-            if (messManager.getStudentPreferences(student.getUserId(), student.getUserId(), prefs, err)) {
-                cout << "\n--- My Meal Preferences ---\n";
-                if (prefs.empty()) {
-                    cout << "No meal opt-out preferences recorded yet (default: attending all meals).\n";
-                } else {
-                    for (const auto& p : prefs) {
-                        cout << p.getMealDate() << " | " << p.getMeal()
-                             << " | Status: " << (p.isAttending() ? "Attending" : "Opted Out")
-                             << " | Updated(UTC): " << CsvUtils::formatIsoUtc(p.getUpdatedAt()) << "\n";
-                    }
-                }
-            } else {
-                cout << err << "\n";
+            BackendStatus st = backend.getOwnMealPreferences(token, prefs);
+            if (!st.ok) { cout << "Failed: " << st.message << "\n"; continue; }
+            if (prefs.empty()) cout << "No meal preferences recorded.\n";
+            for (const auto& p : prefs) {
+                cout << p.getMealDate() << " | " << p.getMeal()
+                     << " | " << (p.isAttending() ? "Attending" : "Opted Out") << "\n";
             }
-        } else if (choice == 5) {
+        } else {
             inMenu = false;
         }
     }
 }
 
-void runStudentLeaveSubmenu(LeaveManager& leaveManager,
-                            int tzOffsetMinutes,
-                            const Student& student,
-                            bool& reachedEof) {
+void runStudentLeaveSubmenu(HostelBackend& backend, const string& token, bool& reachedEof) {
+    const int tzMins = backend.getMessTimezoneOffsetMinutes();
     bool inMenu = true;
     while (inMenu) {
-        cout << "\n--- Student Leave Management (" << student.getUserId() << ") ---\n";
-        cout << "1. Submit leave application\n";
-        cout << "2. Edit pending leave application\n";
-        cout << "3. Cancel pending leave application\n";
-        cout << "4. View my leave history & search by Leave ID\n";
-        cout << "5. Back to Student Menu\n";
-        cout << "Enter choice (1-5): ";
-
-        int choice = 0;
-        if (!readMenuChoice(1, 5, choice, reachedEof)) {
+        cout << "\n--- Student Leave Management ---\n"
+             << "1. Submit leave application\n2. Edit pending leave\n3. Cancel pending leave\n"
+             << "4. View my leaves\n5. Back\nEnter choice (1-5): ";
+        int ch = 0;
+        if (!readMenuChoice(1, 5, ch, reachedEof)) {
             if (reachedEof) return;
-            cout << "Invalid input. Please enter a number from 1 to 5.\n";
+            cout << "Invalid choice.\n";
             continue;
         }
-
-        if (choice == 1) {
+        if (ch == 1) {
             time_t depAt = 0, retAt = 0;
-            if (!readLocalDateTimeUtc("Enter departure", tzOffsetMinutes, depAt, reachedEof)) {
+            if (!readLocalDateTimeUtc("Enter departure", tzMins, depAt, reachedEof)) {
                 if (reachedEof) return;
                 continue;
             }
-            if (!readLocalDateTimeUtc("Enter expected return", tzOffsetMinutes, retAt, reachedEof)) {
+            if (!readLocalDateTimeUtc("Enter expected return", tzMins, retAt, reachedEof)) {
                 if (reachedEof) return;
                 continue;
             }
-            string reason, leaveId, err;
+            string reason, leaveId;
             cout << "Enter leave reason: ";
             if (!readLineSafe(reason, reachedEof)) return;
-
-            if (leaveManager.submitLeave(student.getUserId(), depAt, retAt, reason, leaveId, err)) {
-                cout << "Leave application submitted! Leave ID: " << leaveId << " (Status: Pending)\n";
-            } else {
-                cout << "Submission failed: " << err << "\n";
-            }
-        } else if (choice == 2) {
-            string leaveId, newReason, err;
-            cout << "Enter Pending Leave ID to edit (e.g., LV-1001): ";
+            BackendStatus st = backend.submitLeave(token, depAt, retAt, reason, leaveId);
+            cout << (st.ok ? ("Submitted: " + leaveId + "\n") : ("Failed: " + st.message + "\n"));
+        } else if (ch == 2) {
+            string leaveId, reason;
+            cout << "Enter Pending Leave ID (e.g., LV-1001): ";
             if (!readLineSafe(leaveId, reachedEof)) return;
-            time_t newDep = 0, newRet = 0;
-            if (!readLocalDateTimeUtc("Enter new departure", tzOffsetMinutes, newDep, reachedEof)) {
+            time_t depAt = 0, retAt = 0;
+            if (!readLocalDateTimeUtc("Enter new departure", tzMins, depAt, reachedEof)) {
                 if (reachedEof) return;
                 continue;
             }
-            if (!readLocalDateTimeUtc("Enter new expected return", tzOffsetMinutes, newRet, reachedEof)) {
+            if (!readLocalDateTimeUtc("Enter new return", tzMins, retAt, reachedEof)) {
                 if (reachedEof) return;
                 continue;
             }
-            cout << "Enter updated leave reason: ";
-            if (!readLineSafe(newReason, reachedEof)) return;
-
-            if (leaveManager.editPendingLeave(student.getUserId(), leaveId, newDep, newRet, newReason, err)) {
-                cout << "Pending leave " << leaveId << " updated.\n";
-            } else {
-                cout << "Edit failed: " << err << "\n";
-            }
-        } else if (choice == 3) {
-            string leaveId, err;
-            cout << "Enter Pending Leave ID to cancel (e.g., LV-1001): ";
+            cout << "Enter updated reason: ";
+            if (!readLineSafe(reason, reachedEof)) return;
+            BackendStatus st = backend.editPendingLeave(token, leaveId, depAt, retAt, reason);
+            cout << (st.ok ? "Leave updated.\n" : ("Failed: " + st.message + "\n"));
+        } else if (ch == 3) {
+            string leaveId;
+            cout << "Enter Pending Leave ID to cancel: ";
             if (!readLineSafe(leaveId, reachedEof)) return;
-            if (leaveManager.cancelLeave(student.getUserId(), leaveId, err)) {
-                cout << "Leave request " << leaveId << " cancelled.\n";
-            } else {
-                cout << "Cancellation failed: " << err << "\n";
-            }
-        } else if (choice == 4) {
-            cout << "Enter Leave ID to search (or leave blank for all your leaves): ";
-            string leaveId, err;
-            if (!readLineSafe(leaveId, reachedEof)) return;
-            if (leaveId.empty()) {
-                vector<LeaveRequest> leaves;
-                if (leaveManager.getStudentLeaves(student.getUserId(), student.getUserId(), leaves, err)) {
-                    cout << "\n--- My Leave Requests ---\n";
-                    if (leaves.empty()) cout << "No leave requests found.\n";
-                    for (const auto& l : leaves) l.display();
-                } else {
-                    cout << err << "\n";
-                }
-            } else {
-                LeaveRequest found;
-                if (leaveManager.findLeaveForStudent(student.getUserId(), leaveId, found, err)) {
-                    found.display();
-                } else {
-                    cout << err << "\n";
-                }
-            }
-        } else if (choice == 5) {
+            BackendStatus st = backend.cancelLeave(token, leaveId);
+            cout << (st.ok ? "Leave cancelled.\n" : ("Failed: " + st.message + "\n"));
+        } else if (ch == 4) {
+            vector<LeaveRequest> leaves;
+            BackendStatus st = backend.getOwnLeaves(token, leaves);
+            if (!st.ok) { cout << "Failed: " << st.message << "\n"; continue; }
+            if (leaves.empty()) cout << "No leave requests.\n";
+            for (const auto& l : leaves) l.display();
+        } else {
             inMenu = false;
         }
     }
 }
 
-void runStudentPortal(ComplaintManager& complaintManager,
-                      RoomManager& roomManager,
-                      MessManager& messManager,
-                      LeaveManager& leaveManager,
-                      const Student& student,
-                      bool& reachedEof) {
-    bool inStudentMenu = true;
-    while (inStudentMenu) {
-        string activeRoomDisp, activeRoomId;
-        bool hasRoom = roomManager.getStudentActiveRoomDisplay(
-            student.getUserId(), activeRoomDisp, activeRoomId);
+void runStudentPortal(HostelBackend& backend, AuthSession& session, bool& reachedEof) {
+    bool inPortal = true;
+    while (inPortal) {
+        bool hasRoom = false;
+        string roomDisp, roomId;
+        backend.getOwnActiveRoomDisplay(session.token, hasRoom, roomDisp, roomId);
 
-        cout << "\n=== Student Menu (" << student.getName()
-             << " | " << student.getUserId()
-             << " | Room: " << (hasRoom ? activeRoomDisp : "Unallocated") << ") ===\n";
-        cout << "1. Register a complaint\n";
-        cout << "2. View personal complaints\n";
-        cout << "3. Search personal complaint by ID\n";
-        cout << "4. Track complaint status, priority, and deadline\n";
-        cout << "5. Room Management\n";
-        cout << "6. Mess Management\n";
-        cout << "7. Leave Management\n";
-        cout << "8. Return to main menu\n";
-        cout << "Enter choice (1-8): ";
+        cout << "\n=== Student Menu (" << session.name << " | " << session.studentId
+             << " | Room: " << (hasRoom ? roomDisp : "Unallocated") << ") ===\n"
+             << "1. Profile & Password\n"
+             << "2. Register Complaint\n"
+             << "3. View & Track My Complaints\n"
+             << "4. Room Information & Transfers\n"
+             << "5. Mess Preferences\n"
+             << "6. Leave Requests\n"
+             << "7. Logout\nEnter choice (1-7): ";
 
-        int choice = 0;
-        if (!readMenuChoice(1, 8, choice, reachedEof)) {
+        int ch = 0;
+        if (!readMenuChoice(1, 7, ch, reachedEof)) {
             if (reachedEof) return;
-            cout << "Invalid input. Please enter a number from 1 to 8.\n";
+            cout << "Invalid choice.\n";
             continue;
         }
 
-        if (choice == 1) {
-            if (!hasRoom) {
-                cout << "Cannot register a room-specific complaint: you do not have an active room allocation yet.\n";
-                continue;
-            }
-            string category, issue, description, hazardInput, cmpId, err;
-            if (!selectCategoryAndIssue(category, issue, reachedEof)) {
+        if (ch == 1) {
+            runProfileMenu(backend, session.token, reachedEof);
+            if (reachedEof) return;
+        } else if (ch == 2) {
+            string cat, issue, desc, hazIn, cmpId;
+            if (!selectCategoryAndIssue(cat, issue, reachedEof)) {
                 if (reachedEof) return;
-                cout << "Invalid category or issue selection. Complaint not submitted.\n";
+                cout << "Cancelled / invalid category or issue.\n";
                 continue;
             }
             cout << "Enter complaint description: ";
-            if (!readLineSafe(description, reachedEof)) return;
-            if (description.empty()) {
-                cout << "Description cannot be empty.\n";
-                continue;
-            }
+            if (!readLineSafe(desc, reachedEof)) return;
             cout << "Is this an immediate safety hazard? (y/n): ";
-            if (!readLineSafe(hazardInput, reachedEof)) return;
-            bool isHazard = (!hazardInput.empty() &&
-                             (hazardInput[0] == 'y' || hazardInput[0] == 'Y'));
-
-            if (complaintManager.registerComplaint(student.getUserId(), activeRoomDisp,
-                                                   category, issue, description, isHazard,
-                                                   cmpId, err)) {
-                Complaint created;
-                complaintManager.findComplaintForWarden(cmpId, created);
-                cout << "\nComplaint registered successfully!\n";
-                created.displayComplaint();
-            } else {
-                cout << "Registration failed: " << err << "\n";
-            }
-        } else if (choice == 2) {
-            cout << "\n--- Your Complaints ---\n";
-            printComplaintListSummary(complaintManager.getStudentComplaints(student.getUserId()), time(nullptr));
-        } else if (choice == 3) {
-            cout << "Enter Complaint ID (e.g., CMP-1001): ";
-            string cmpId, err;
+            if (!readLineSafe(hazIn, reachedEof)) return;
+            bool isHazard = (!hazIn.empty() && (hazIn[0] == 'y' || hazIn[0] == 'Y'));
+            BackendStatus st = backend.submitComplaint(session.token, cat, issue, desc, isHazard, cmpId);
+            cout << (st.ok ? ("Complaint registered: " + cmpId + "\n") : ("Failed: " + st.message + "\n"));
+        } else if (ch == 3) {
+            cout << "Enter Complaint ID (blank to list all yours): ";
+            string cmpId;
             if (!readLineSafe(cmpId, reachedEof)) return;
-            Complaint found;
-            if (complaintManager.findComplaintForStudent(cmpId, student.getUserId(), found, err)) {
-                printComplaintDetailed(found, time(nullptr));
+            if (cmpId.empty()) {
+                vector<Complaint> list;
+                BackendStatus st = backend.getOwnComplaints(session.token, list);
+                if (!st.ok) { cout << "Failed: " << st.message << "\n"; continue; }
+                printComplaintList(list, time(nullptr));
             } else {
-                cout << err << "\n";
+                Complaint c;
+                vector<ComplaintEvent> hist;
+                BackendStatus st = backend.findOwnComplaint(session.token, cmpId, c, hist);
+                if (!st.ok) { cout << "Failed: " << st.message << "\n"; continue; }
+                printComplaintDetailed(c, time(nullptr));
+                cout << "\n--- History ---\n";
+                for (const auto& ev : hist) ev.display();
             }
-        } else if (choice == 4) {
-            cout << "Enter Complaint ID to track (e.g., CMP-1001): ";
-            string cmpId, err;
-            if (!readLineSafe(cmpId, reachedEof)) return;
-            Complaint found;
-            if (complaintManager.findComplaintForStudent(cmpId, student.getUserId(), found, err)) {
-                printComplaintDetailed(found, time(nullptr));
-                vector<ComplaintEvent> history;
-                if (complaintManager.getComplaintHistoryForStudent(cmpId, student.getUserId(), history, err)) {
-                    cout << "\n--- Complaint History ---\n";
-                    for (const auto& ev : history) {
-                        ev.display();
-                    }
-                }
-            } else {
-                cout << err << "\n";
-            }
-        } else if (choice == 5) {
-            runStudentRoomSubmenu(roomManager, student, reachedEof);
+        } else if (ch == 4) {
+            runStudentRoomSubmenu(backend, session.token, reachedEof);
             if (reachedEof) return;
-        } else if (choice == 6) {
-            runStudentMessSubmenu(messManager, student, reachedEof);
+        } else if (ch == 5) {
+            runStudentMessSubmenu(backend, session.token, reachedEof);
             if (reachedEof) return;
-        } else if (choice == 7) {
-            runStudentLeaveSubmenu(leaveManager, messManager.getTzOffsetMinutes(), student, reachedEof);
+        } else if (ch == 6) {
+            runStudentLeaveSubmenu(backend, session.token, reachedEof);
             if (reachedEof) return;
-        } else if (choice == 8) {
-            inStudentMenu = false;
+        } else if (ch == 7) {
+            backend.logout(session.token);
+            cout << "Logged out.\n";
+            inPortal = false;
         }
     }
 }
 
-void runWardenRoomSubmenu(RoomManager& roomManager, const Warden& warden, bool& reachedEof) {
+void runWardenStudentAdminSubmenu(HostelBackend& backend, const string& token, bool& reachedEof) {
     bool inMenu = true;
     while (inMenu) {
-        cout << "\n--- Warden Room Management (" << warden.getUserId() << ") ---\n";
-        cout << "1. Create hostel block\n";
-        cout << "2. Create room in block\n";
-        cout << "3. View all blocks & rooms (with occupants)\n";
-        cout << "4. Search / filter rooms\n";
-        cout << "5. Update room capacity / number / active status\n";
-        cout << "6. Allocate student to room\n";
-        cout << "7. Vacate student from room\n";
-        cout << "8. Review pending transfer requests (FIFO)\n";
-        cout << "9. View allocation & transfer history\n";
-        cout << "10. Back to Warden Menu\n";
-        cout << "Enter choice (1-10): ";
-
-        int choice = 0;
-        if (!readMenuChoice(1, 10, choice, reachedEof)) {
+        cout << "\n--- Warden Student & Account Management ---\n"
+             << "1. Review pending student registrations\n"
+             << "2. View all students & users\n"
+             << "3. Activate / Deactivate a user account\n"
+             << "4. Create additional Warden account\n"
+             << "5. Back\nEnter choice (1-5): ";
+        int ch = 0;
+        if (!readMenuChoice(1, 5, ch, reachedEof)) {
             if (reachedEof) return;
-            cout << "Invalid input. Please enter a number from 1 to 10.\n";
+            cout << "Invalid choice.\n";
             continue;
         }
-
-        if (choice == 1) {
-            string name, blkId, err;
-            cout << "Enter block name (e.g., Block A): ";
+        if (ch == 1) {
+            vector<StudentProfile> pending;
+            BackendStatus st = backend.getPendingStudents(token, pending);
+            if (!st.ok) { cout << "Failed: " << st.message << "\n"; continue; }
+            if (pending.empty()) {
+                cout << "No pending student registrations.\n";
+                continue;
+            }
+            for (const auto& s : pending) s.display();
+            string stuId, dec, roomId, allocId;
+            cout << "Enter Student ID to review (blank to cancel): ";
+            if (!readLineSafe(stuId, reachedEof)) return;
+            if (stuId.empty()) continue;
+            cout << "Approve (a) or Reject (r)?: ";
+            if (!readLineSafe(dec, reachedEof)) return;
+            if (dec.empty() || (dec[0] != 'a' && dec[0] != 'A' && dec[0] != 'r' && dec[0] != 'R')) {
+                cout << "Invalid choice.\n";
+                continue;
+            }
+            bool approve = (dec[0] == 'a' || dec[0] == 'A');
+            if (approve) {
+                cout << "Optional Room ID to allocate immediately (blank for unallocated): ";
+                if (!readLineSafe(roomId, reachedEof)) return;
+            }
+            BackendStatus rev = backend.reviewStudentRegistration(token, stuId, approve, roomId, allocId);
+            if (rev.ok) {
+                cout << rev.message << (allocId.empty() ? "" : (" Allocation: " + allocId)) << "\n";
+            } else {
+                cout << "Failed: " << rev.message << "\n";
+            }
+        } else if (ch == 2) {
+            vector<PublicUserView> users;
+            vector<StudentProfile> stus;
+            backend.getAllUsers(token, users);
+            backend.getAllStudents(token, stus);
+            cout << "\n--- Users ---\n";
+            for (const auto& u : users) u.display();
+            cout << "\n--- Student Profiles ---\n";
+            for (const auto& s : stus) s.display();
+        } else if (ch == 3) {
+            string uid, actIn;
+            cout << "Enter User ID (e.g., USR-101): ";
+            if (!readLineSafe(uid, reachedEof)) return;
+            cout << "Activate (a) or Deactivate (d)?: ";
+            if (!readLineSafe(actIn, reachedEof)) return;
+            bool makeActive = (!actIn.empty() && (actIn[0] == 'a' || actIn[0] == 'A'));
+            BackendStatus st = backend.setUserActive(token, uid, makeActive);
+            cout << (st.ok ? (st.message + "\n") : ("Failed: " + st.message + "\n"));
+        } else if (ch == 4) {
+            string name, pass, newWrd;
+            cout << "Enter new Warden name: ";
             if (!readLineSafe(name, reachedEof)) return;
-            if (roomManager.createBlock(warden.getUserId(), name, blkId, err)) {
-                cout << "Created block '" << name << "' with ID: " << blkId << "\n";
-            } else {
-                cout << "Failed: " << err << "\n";
+            cout << "Enter password (min 8 chars): ";
+            if (!readLineSafe(pass, reachedEof)) return;
+            BackendStatus st = backend.createWarden(token, name, pass, newWrd);
+            cout << (st.ok ? ("Created Warden: " + newWrd + "\n") : ("Failed: " + st.message + "\n"));
+        } else {
+            inMenu = false;
+        }
+    }
+}
+
+void runWardenCampusMenu(HostelBackend& backend, const string& token, bool& reachedEof) {
+    bool inMenu = true;
+    while (inMenu) {
+        cout << "\n--- Warden Campus Graph & Route Optimization ---\n"
+             << "1. View all campus locations & connections\n"
+             << "2. Add campus location (node)\n"
+             << "3. Remove campus location (node)\n"
+             << "4. Add or update connection (weighted edge)\n"
+             << "5. Remove connection\n"
+             << "6. Link Hostel Block to campus location\n"
+             << "7. Shortest route between two locations (Dijkstra)\n"
+             << "8. Shortest route from source to a Complaint's hostel block\n"
+             << "9. Back\nEnter choice (1-9): ";
+        int ch = 0;
+        if (!readMenuChoice(1, 9, ch, reachedEof)) {
+            if (reachedEof) return;
+            cout << "Invalid choice.\n";
+            continue;
+        }
+        if (ch == 1) {
+            vector<CampusNode> nodes;
+            vector<CampusEdge> edges;
+            BackendStatus st = backend.getCampusGraph(token, nodes, edges);
+            if (!st.ok) { cout << "Failed: " << st.message << "\n"; continue; }
+            cout << "\n--- Campus Locations ---\n";
+            if (nodes.empty()) cout << "No nodes configured.\n";
+            for (const auto& n : nodes) n.display();
+            cout << "\n--- Connections ---\n";
+            if (edges.empty()) cout << "No edges configured.\n";
+            for (const auto& e : edges) e.display();
+        } else if (ch == 2) {
+            string name, type, nodeId;
+            cout << "Enter location name: ";
+            if (!readLineSafe(name, reachedEof)) return;
+            cout << "Enter type (Hostel/Maintenance/Academic/Library/Mess/Sports/Medical/Admin/Gate/Junction): ";
+            if (!readLineSafe(type, reachedEof)) return;
+            BackendStatus st = backend.addCampusNode(token, name, type, nodeId);
+            cout << (st.ok ? ("Added campus node: " + nodeId + "\n") : ("Failed: " + st.message + "\n"));
+        } else if (ch == 3) {
+            string nodeId;
+            cout << "Enter Node ID to remove: ";
+            if (!readLineSafe(nodeId, reachedEof)) return;
+            BackendStatus st = backend.removeCampusNode(token, nodeId);
+            cout << (st.ok ? (st.message + "\n") : ("Failed: " + st.message + "\n"));
+        } else if (ch == 4) {
+            string a, b, upd;
+            long long dist = 0;
+            cout << "From Node ID: ";
+            if (!readLineSafe(a, reachedEof)) return;
+            cout << "To Node ID: ";
+            if (!readLineSafe(b, reachedEof)) return;
+            cout << "Distance in metres (> 0): ";
+            if (!readPositiveLongLong(dist, reachedEof)) {
+                if (reachedEof) return;
+                cout << "Invalid distance.\n";
+                continue;
             }
-        } else if (choice == 2) {
-            string blkId, rmNo, rmId, err;
-            int cap = 0;
-            cout << "Enter Block ID (e.g., BLK-101): ";
+            cout << "Update existing edge? (y/n): ";
+            if (!readLineSafe(upd, reachedEof)) return;
+            bool isUpd = (!upd.empty() && (upd[0] == 'y' || upd[0] == 'Y'));
+            BackendStatus st = isUpd
+                ? backend.updateCampusEdge(token, a, b, dist)
+                : backend.addCampusEdge(token, a, b, dist);
+            cout << (st.ok ? (st.message + "\n") : ("Failed: " + st.message + "\n"));
+        } else if (ch == 5) {
+            string a, b;
+            cout << "From Node ID: ";
+            if (!readLineSafe(a, reachedEof)) return;
+            cout << "To Node ID: ";
+            if (!readLineSafe(b, reachedEof)) return;
+            BackendStatus st = backend.removeCampusEdge(token, a, b);
+            cout << (st.ok ? (st.message + "\n") : ("Failed: " + st.message + "\n"));
+        } else if (ch == 6) {
+            string blkId, nodeId;
+            cout << "Enter Hostel Block ID (e.g., BLK-101): ";
             if (!readLineSafe(blkId, reachedEof)) return;
-            cout << "Enter room number (e.g., 101): ";
-            if (!readLineSafe(rmNo, reachedEof)) return;
-            cout << "Enter capacity (positive integer, e.g., 1, 2, 3, 6): ";
-            if (!readMenuChoice(1, 1000, cap, reachedEof)) {
-                if (reachedEof) return;
-                cout << "Invalid capacity. Must be a positive integer.\n";
-                continue;
-            }
-            if (roomManager.createRoom(warden.getUserId(), blkId, rmNo, cap, rmId, err)) {
-                cout << "Created room '" << rmNo << "' with ID: " << rmId << " (Capacity: " << cap << ")\n";
-            } else {
-                cout << "Failed: " << err << "\n";
-            }
-        } else if (choice == 3) {
-            cout << "\n--- Hostel Summary ---\n";
-            cout << "Total Active Capacity: " << roomManager.getTotalActiveCapacity()
-                 << " | Occupied: " << roomManager.getTotalOccupiedBeds()
-                 << " | Available: " << roomManager.getTotalAvailableBeds() << "\n";
-
-            cout << "\n--- Hostel Blocks ---\n";
-            vector<HostelBlock> blks = roomManager.getAllBlocks();
-            if (blks.empty()) cout << "No blocks created yet.\n";
-            for (const auto& b : blks) b.display();
-
-            cout << "\n--- Rooms ---\n";
-            vector<Room> rms = roomManager.getAllRoomsForWarden();
-            if (rms.empty()) cout << "No rooms created yet.\n";
-            for (const auto& r : rms) {
-                r.displayForWarden(roomManager.getBlockDisplayName(r.getBlockId()));
-            }
-        } else if (choice == 4) {
-            string blockFilter, roomNoFilter, availChoice;
-            int minCap = 0;
-            cout << "Filter by Block ID or Name (blank for any): ";
-            if (!readLineSafe(blockFilter, reachedEof)) return;
-            cout << "Filter by Room Number (blank for any): ";
-            if (!readLineSafe(roomNoFilter, reachedEof)) return;
-            cout << "Minimum capacity (blank for any): ";
-            if (!readOptionalNonNegativeInt(0, minCap, reachedEof)) {
-                if (reachedEof) return;
-                cout << "Invalid capacity number.\n";
-                continue;
-            }
-            cout << "Only available rooms? (y/n): ";
-            if (!readLineSafe(availChoice, reachedEof)) return;
-            bool onlyAvail = (!availChoice.empty() && (availChoice[0] == 'y' || availChoice[0] == 'Y'));
-
-            vector<Room> rms = roomManager.getAllRoomsForWarden(
-                onlyAvail, blockFilter, roomNoFilter, minCap);
-            if (rms.empty()) {
-                cout << "No matching rooms found.\n";
-            } else {
-                for (const auto& r : rms) {
-                    r.displayForWarden(roomManager.getBlockDisplayName(r.getBlockId()));
-                }
-            }
-        } else if (choice == 5) {
-            cout << "1. Update room capacity\n2. Update room number\n3. Deactivate / Reactivate room\n4. Deactivate / Reactivate block\nEnter option (1-4): ";
-            int sub = 0;
-            if (!readMenuChoice(1, 4, sub, reachedEof)) {
-                if (reachedEof) return;
-                cout << "Invalid option.\n";
-                continue;
-            }
-            string id, err;
-            if (sub == 1) {
-                int newCap = 0;
-                cout << "Enter Room ID: ";
-                if (!readLineSafe(id, reachedEof)) return;
-                cout << "Enter new capacity: ";
-                if (!readMenuChoice(1, 1000, newCap, reachedEof)) {
-                    if (reachedEof) return;
-                    cout << "Invalid capacity.\n";
-                    continue;
-                }
-                if (roomManager.updateRoomCapacity(warden.getUserId(), id, newCap, err)) {
-                    cout << "Room capacity updated.\n";
-                } else {
-                    cout << "Failed: " << err << "\n";
-                }
-            } else if (sub == 2) {
-                string newNo;
-                cout << "Enter Room ID: ";
-                if (!readLineSafe(id, reachedEof)) return;
-                cout << "Enter new room number: ";
-                if (!readLineSafe(newNo, reachedEof)) return;
-                if (roomManager.updateRoomNumber(warden.getUserId(), id, newNo, err)) {
-                    cout << "Room number updated.\n";
-                } else {
-                    cout << "Failed: " << err << "\n";
-                }
-            } else if (sub == 3) {
-                string act;
-                cout << "Enter Room ID: ";
-                if (!readLineSafe(id, reachedEof)) return;
-                cout << "Activate (a) or Deactivate (d)?: ";
-                if (!readLineSafe(act, reachedEof)) return;
-                bool makeActive = (!act.empty() && (act[0] == 'a' || act[0] == 'A'));
-                if (roomManager.setRoomActive(warden.getUserId(), id, makeActive, err)) {
-                    cout << "Room status updated.\n";
-                } else {
-                    cout << "Failed: " << err << "\n";
-                }
-            } else {
-                string act;
-                cout << "Enter Block ID: ";
-                if (!readLineSafe(id, reachedEof)) return;
-                cout << "Activate (a) or Deactivate (d)?: ";
-                if (!readLineSafe(act, reachedEof)) return;
-                bool makeActive = (!act.empty() && (act[0] == 'a' || act[0] == 'A'));
-                if (roomManager.setBlockActive(warden.getUserId(), id, makeActive, err)) {
-                    cout << "Block status updated.\n";
-                } else {
-                    cout << "Failed: " << err << "\n";
-                }
-            }
-        } else if (choice == 6) {
-            string stuId, rmId, allocId, err;
-            cout << "Enter Student ID (demo IDs: STU-101, STU-102, STU-103): ";
-            if (!readLineSafe(stuId, reachedEof)) return;
-            cout << "Enter Room ID (e.g., RM-1001): ";
-            if (!readLineSafe(rmId, reachedEof)) return;
-            if (roomManager.allocateStudent(warden.getUserId(), stuId, rmId, allocId, err)) {
-                cout << "Allocated " << stuId << " to " << rmId << " (Allocation ID: " << allocId << ")\n";
-            } else {
-                cout << "Allocation failed: " << err << "\n";
-            }
-        } else if (choice == 7) {
-            string stuId, err;
-            cout << "Enter Student ID to vacate: ";
-            if (!readLineSafe(stuId, reachedEof)) return;
-            if (roomManager.removeStudentFromRoom(warden.getUserId(), stuId, err)) {
-                cout << "Student " << stuId << " vacated from active room.\n";
-            } else {
-                cout << "Failed: " << err << "\n";
-            }
-        } else if (choice == 8) {
-            vector<RoomTransferRequest> pending = roomManager.getPendingTransfersFifo();
-            cout << "\n--- Pending Transfer Requests (FIFO Order) ---\n";
-            if (pending.empty()) {
-                cout << "No pending transfer requests.\n";
-                continue;
-            }
-            for (const auto& t : pending) t.display();
-
-            string trfId, decision, note, err;
-            cout << "\nEnter Transfer ID to decide (or blank to cancel): ";
-            if (!readLineSafe(trfId, reachedEof)) return;
-            if (trfId.empty()) continue;
-            cout << "Approve (a) or Reject (r)?: ";
-            if (!readLineSafe(decision, reachedEof)) return;
-            if (decision.empty() || (decision[0] != 'a' && decision[0] != 'A' &&
-                                     decision[0] != 'r' && decision[0] != 'R')) {
-                cout << "Invalid decision choice.\n";
-                continue;
-            }
-            bool approve = (decision[0] == 'a' || decision[0] == 'A');
-            cout << (approve ? "Enter optional decision note: " : "Enter mandatory rejection reason: ");
-            if (!readLineSafe(note, reachedEof)) return;
-
-            if (roomManager.decideTransfer(warden.getUserId(), trfId, approve, note, err)) {
-                cout << "Transfer request " << trfId << (approve ? " approved." : " rejected.") << "\n";
-            } else {
-                cout << "Decision failed: " << err << "\n";
-            }
-        } else if (choice == 9) {
-            cout << "\n--- All Allocation Records ---\n";
-            vector<RoomAllocation> allocs = roomManager.getAllAllocations();
-            if (allocs.empty()) cout << "No allocation records.\n";
-            for (const auto& a : allocs) a.display();
-
-            cout << "\n--- All Transfer Records ---\n";
-            vector<RoomTransferRequest> trfs = roomManager.getAllTransfers();
-            if (trfs.empty()) cout << "No transfer records.\n";
-            for (const auto& t : trfs) t.display();
-        } else if (choice == 10) {
-            inMenu = false;
-        }
-    }
-}
-
-void runWardenMessSubmenu(MessManager& messManager,
-                          const RoomManager& roomManager,
-                          const LeaveManager& leaveManager,
-                          const Warden& warden,
-                          bool& reachedEof) {
-    bool inMenu = true;
-    while (inMenu) {
-        cout << "\n--- Warden Mess Management (" << warden.getUserId() << ") ---\n";
-        cout << "1. View weekly mess menu & deadlines\n";
-        cout << "2. Update weekly menu item / enabled flag\n";
-        cout << "3. Configure meal deadline & service time\n";
-        cout << "4. View meal demand summary (date & meal)\n";
-        cout << "5. View finalized historical meal counts & formula-safe CSV export\n";
-        cout << "6. Back to Warden Menu\n";
-        cout << "Enter choice (1-6): ";
-
-        int choice = 0;
-        if (!readMenuChoice(1, 6, choice, reachedEof)) {
-            if (reachedEof) return;
-            cout << "Invalid input. Please enter a number from 1 to 6.\n";
-            continue;
-        }
-
-        if (choice == 1) {
-            cout << "\n--- Weekly Mess Menu ---\n";
-            for (const auto& e : messManager.getWeeklyMenu()) e.display();
-            cout << "\n--- Meal Deadlines (Asia/Kolkata UTC+05:30) ---\n";
-            for (const auto& d : messManager.getAllDeadlines()) d.display();
-        } else if (choice == 2) {
-            string weekday, meal, menuText, enableIn, err;
-            cout << "Enter weekday (Monday..Sunday): ";
-            if (!readLineSafe(weekday, reachedEof)) return;
-            cout << "Enter meal (Breakfast / Lunch / Dinner): ";
-            if (!readLineSafe(meal, reachedEof)) return;
-            cout << "Enter menu description: ";
-            if (!readLineSafe(menuText, reachedEof)) return;
-            cout << "Enabled? (y/n): ";
-            if (!readLineSafe(enableIn, reachedEof)) return;
-            bool enabled = (!enableIn.empty() && (enableIn[0] == 'y' || enableIn[0] == 'Y'));
-
-            if (messManager.updateMenuEntry(warden.getUserId(), weekday, meal, menuText, enabled,
-                                            roomManager, leaveManager, err)) {
-                cout << "Menu updated successfully.\n";
-            } else {
-                cout << "Failed: " << err << "\n";
-            }
-        } else if (choice == 3) {
-            string meal, cutoffTime, serviceTime, dayOffsetStr, err;
-            cout << "Enter meal (Breakfast / Lunch / Dinner): ";
-            if (!readLineSafe(meal, reachedEof)) return;
-            cout << "Enter cutoff time (HH:MM, e.g., 22:00): ";
-            if (!readLineSafe(cutoffTime, reachedEof)) return;
-            cout << "Enter dayOffset (0 for same day, -1 for previous day): ";
-            if (!readLineSafe(dayOffsetStr, reachedEof)) return;
-            int dayOffset = 0;
-            try {
-                size_t pos = 0;
-                dayOffset = stoi(dayOffsetStr, &pos);
-                if (dayOffsetStr.empty() || pos != dayOffsetStr.size()) {
-                    cout << "Invalid integer dayOffset.\n";
-                    continue;
-                }
-            } catch (...) {
-                cout << "Invalid integer dayOffset.\n";
-                continue;
-            }
-            cout << "Enter meal service time (HH:MM, e.g., 07:30): ";
-            if (!readLineSafe(serviceTime, reachedEof)) return;
-
-            if (messManager.updateMealDeadline(warden.getUserId(), meal, cutoffTime, dayOffset, serviceTime,
-                                               roomManager, leaveManager, err)) {
-                cout << "Meal deadline updated successfully.\n";
-            } else {
-                cout << "Failed: " << err << "\n";
-            }
-        } else if (choice == 4) {
-            string mealDate, meal, err;
-            cout << "Enter date (YYYY-MM-DD): ";
-            if (!readLineSafe(mealDate, reachedEof)) return;
-            cout << "Enter meal (Breakfast / Lunch / Dinner): ";
-            if (!readLineSafe(meal, reachedEof)) return;
-
-            messManager.finalizeDueMealCounts(time(nullptr), roomManager, leaveManager, err);
-            MealDemandSummary summary;
-            if (messManager.getMealDemandSummary(mealDate, meal, roomManager, leaveManager, summary, err)) {
-                cout << "\n--- Meal Demand (" << summary.mealDate << " " << summary.meal << ") ---\n";
-                cout << "Status          : " << (summary.enabled ? "Enabled" : "Disabled")
-                     << " | " << (summary.finalized ? "Finalized (Immutable)" : "Live Preview") << "\n";
-                cout << "Cutoff (UTC)    : " << CsvUtils::formatIsoUtc(summary.cutoffAt) << "\n";
-                cout << "Service (UTC)   : " << CsvUtils::formatIsoUtc(summary.serviceAt) << "\n";
-                cout << "Eligible Res.   : " << summary.eligibleResidents << "\n";
-                cout << "Manual Opt-Outs : " << summary.manualOptOuts << "\n";
-                cout << "Approved Leave  : " << summary.leaveExclusions << "\n";
-                cout << "Overlap (Both)  : " << summary.bothExcluded << " (counted once)\n";
-                cout << "Expected Meals  : " << summary.expectedCount << "\n";
-            } else {
-                cout << "Failed: " << err << "\n";
-            }
-        } else if (choice == 5) {
-            string fromDate, toDate, mealFilter, err;
-            cout << "From date (YYYY-MM-DD, blank for any): ";
-            if (!readLineSafe(fromDate, reachedEof)) return;
-            cout << "To date (YYYY-MM-DD, blank for any): ";
-            if (!readLineSafe(toDate, reachedEof)) return;
-            cout << "Meal filter (Breakfast/Lunch/Dinner, blank for any): ";
-            if (!readLineSafe(mealFilter, reachedEof)) return;
-
-            messManager.finalizeDueMealCounts(time(nullptr), roomManager, leaveManager, err);
-            vector<MealCountRecord> recs = messManager.getFinalizedCounts(fromDate, toDate, mealFilter);
-            cout << "\n--- Finalized Meal Counts ---\n";
-            if (recs.empty()) {
-                cout << "No finalized counts recorded yet.\n";
-            } else {
-                for (const auto& r : recs) r.display();
-                cout << "\n--- Formula-Safe Export CSV Preview ---\n";
-                cout << messManager.exportFinalizedCountsReportCsv(fromDate, toDate, mealFilter);
-            }
-        } else if (choice == 6) {
-            inMenu = false;
-        }
-    }
-}
-
-void runWardenLeaveSubmenu(LeaveManager& leaveManager, const Warden& warden, bool& reachedEof) {
-    bool inMenu = true;
-    while (inMenu) {
-        cout << "\n--- Warden Leave Management (" << warden.getUserId() << ") ---\n";
-        cout << "1. Review & decide pending leave requests (FIFO)\n";
-        cout << "2. View scheduled active leaves right now\n";
-        cout << "3. Search or filter leave requests\n";
-        cout << "4. Back to Warden Menu\n";
-        cout << "Enter choice (1-4): ";
-
-        int choice = 0;
-        if (!readMenuChoice(1, 4, choice, reachedEof)) {
-            if (reachedEof) return;
-            cout << "Invalid input. Please enter a number from 1 to 4.\n";
-            continue;
-        }
-
-        if (choice == 1) {
-            vector<LeaveRequest> pending = leaveManager.getPendingLeavesFifo();
-            cout << "\n--- Pending Leave Requests (FIFO Order) ---\n";
-            if (pending.empty()) {
-                cout << "No pending leave requests.\n";
-                continue;
-            }
-            for (const auto& l : pending) l.display();
-
-            string leaveId, decision, note, err;
-            cout << "\nEnter Leave ID to decide (or blank to return): ";
-            if (!readLineSafe(leaveId, reachedEof)) return;
-            if (leaveId.empty()) continue;
-
-            cout << "Approve (a) or Reject (r)?: ";
-            if (!readLineSafe(decision, reachedEof)) return;
-            if (decision.empty() || (decision[0] != 'a' && decision[0] != 'A' &&
-                                     decision[0] != 'r' && decision[0] != 'R')) {
-                cout << "Invalid decision choice.\n";
-                continue;
-            }
-            bool approve = (decision[0] == 'a' || decision[0] == 'A');
-            cout << (approve ? "Enter optional decision note: " : "Enter mandatory rejection reason: ");
-            if (!readLineSafe(note, reachedEof)) return;
-
-            if (leaveManager.decideLeave(warden.getUserId(), leaveId, approve, note, err)) {
-                cout << "Leave request " << leaveId << (approve ? " approved." : " rejected.") << "\n";
-            } else {
-                cout << "Decision failed: " << err << "\n";
-            }
-        } else if (choice == 2) {
-            cout << "\n--- Scheduled Active Leaves (Approved Window Includes Now) ---\n";
-            vector<LeaveRequest> active = leaveManager.getScheduledActiveLeaves(time(nullptr));
-            if (active.empty()) cout << "No students are currently within an approved leave window.\n";
-            for (const auto& l : active) l.display();
-        } else if (choice == 3) {
-            cout << "Enter Leave ID (or blank to filter all leaves): ";
-            string leaveId, err;
-            if (!readLineSafe(leaveId, reachedEof)) return;
-            if (!leaveId.empty()) {
-                LeaveRequest found;
-                if (leaveManager.findLeaveForWarden(warden.getUserId(), leaveId, found, err)) {
-                    found.display();
-                } else {
-                    cout << err << "\n";
-                }
-            } else {
-                cout << "Status filter (Pending/Approved/Rejected/Cancelled, blank for any): ";
-                string statusFilter;
-                if (!readLineSafe(statusFilter, reachedEof)) return;
-                vector<LeaveRequest> list = leaveManager.getAllLeaves(statusFilter);
-                if (list.empty()) cout << "No matching leave requests.\n";
-                for (const auto& l : list) l.display();
-            }
-        } else if (choice == 4) {
-            inMenu = false;
-        }
-    }
-}
-
-void runWardenPortal(ComplaintManager& complaintManager,
-                     RoomManager& roomManager,
-                     MessManager& messManager,
-                     LeaveManager& leaveManager,
-                     const Warden& warden,
-                     bool& reachedEof) {
-    bool inWardenMenu = true;
-    while (inWardenMenu) {
-        cout << "\n=== Warden Menu (" << warden.getName()
-             << " | " << warden.getUserId() << ") ===\n";
-        cout << "1.  View all complaints\n";
-        cout << "2.  View prioritised active complaints\n";
-        cout << "3.  Search complaint by ID\n";
-        cout << "4.  Filter complaint records\n";
-        cout << "5.  View approaching deadlines (75% warning)\n";
-        cout << "6.  View escalated and overdue complaints\n";
-        cout << "7.  Update complaint status\n";
-        cout << "8.  Override complaint priority\n";
-        cout << "9.  View complaint history\n";
-        cout << "10. Undo eligible status change\n";
-        cout << "11. Room Management\n";
-        cout << "12. Mess Management\n";
-        cout << "13. Leave Management\n";
-        cout << "14. Return to main menu\n";
-        cout << "Enter choice (1-14): ";
-
-        int choice = 0;
-        if (!readMenuChoice(1, 14, choice, reachedEof)) {
-            if (reachedEof) return;
-            cout << "Invalid input. Please enter a number from 1 to 14.\n";
-            continue;
-        }
-
-        time_t now = time(nullptr);
-        if (choice == 1) {
-            cout << "\n--- All Complaints ---\n";
-            printComplaintListSummary(complaintManager.getAllComplaints(), now);
-        } else if (choice == 2) {
-            cout << "\n--- Prioritised Pending Queue (P1-P3 Heap, then P4 FIFO) ---\n";
-            printComplaintListSummary(complaintManager.getPrioritizedPendingComplaints(), now);
-            cout << "\n--- Active In-Progress Complaints ---\n";
-            printComplaintListSummary(complaintManager.getInProgressComplaints(), now);
-        } else if (choice == 3) {
-            cout << "Enter Complaint ID: ";
-            string cmpId;
+            cout << "Enter Campus Node ID (or blank to unlink): ";
+            if (!readLineSafe(nodeId, reachedEof)) return;
+            BackendStatus st = backend.linkBlockToCampusNode(token, blkId, nodeId);
+            cout << (st.ok ? (st.message + "\n") : ("Failed: " + st.message + "\n"));
+        } else if (ch == 7) {
+            string src, dst;
+            cout << "Enter source Node ID: ";
+            if (!readLineSafe(src, reachedEof)) return;
+            cout << "Enter destination Node ID: ";
+            if (!readLineSafe(dst, reachedEof)) return;
+            ShortestPathResult route;
+            BackendStatus st = backend.findShortestRoute(token, src, dst, route);
+            if (!st.ok) { cout << "Failed: " << st.message << "\n"; continue; }
+            printShortestRoute(route);
+        } else if (ch == 8) {
+            string src, cmpId;
+            cout << "Enter source Node ID (e.g., Maintenance Office NODE-101): ";
+            if (!readLineSafe(src, reachedEof)) return;
+            cout << "Enter Complaint ID (e.g., CMP-1001): ";
             if (!readLineSafe(cmpId, reachedEof)) return;
-            Complaint found;
-            if (complaintManager.findComplaintForWarden(cmpId, found)) {
-                printComplaintDetailed(found, now);
-            } else {
-                cout << "Complaint ID '" << cmpId << "' not found.\n";
-            }
-        } else if (choice == 4) {
-            string cat, prio, status, dl;
-            cout << "Category filter (Electrical/Plumbing/Furniture/Cleaning, blank for any): ";
+            ShortestPathResult route;
+            BackendStatus st = backend.findRouteToComplaintBlock(token, src, cmpId, route);
+            if (!st.ok) { cout << "Failed: " << st.message << "\n"; continue; }
+            printShortestRoute(route);
+        } else {
+            inMenu = false;
+        }
+    }
+}
+
+void runWardenAnalyticsMenu(HostelBackend& backend, const string& token, bool& reachedEof) {
+    bool inMenu = true;
+    while (inMenu) {
+        cout << "\n--- Warden Analytics & Reporting ---\n"
+             << "1. Consolidated Hostel Overview (+ CSV Export)\n"
+             << "2. Complaint Analytics (+ CSV Export)\n"
+             << "3. Room Analytics (+ CSV Export)\n"
+             << "4. Mess Demand Analytics (+ CSV Export)\n"
+             << "5. Leave Analytics (+ CSV Export)\n"
+             << "6. Back\nEnter choice (1-6): ";
+        int ch = 0;
+        if (!readMenuChoice(1, 6, ch, reachedEof)) {
+            if (reachedEof) return;
+            cout << "Invalid choice.\n";
+            continue;
+        }
+        if (ch == 1) {
+            HostelOverview ov;
+            BackendStatus st = backend.getHostelOverview(token, ov);
+            if (!st.ok) { cout << "Failed: " << st.message << "\n"; continue; }
+            cout << "\n=== Hostel Overview ===\n"
+                 << "Approved Students   : " << ov.totalApprovedActiveStudents
+                 << " (Pending Reg: " << ov.pendingStudentRegistrations << ")\n"
+                 << "Occupancy           : " << ov.occupiedBeds << "/" << ov.totalActiveBedCapacity
+                 << " (" << formatPercentOrNa(ov.hasOccupancyRate, ov.occupancyRatePercent) << "), Available: "
+                 << ov.availableBeds << "\n"
+                 << "Complaints          : " << ov.totalComplaints << " total | "
+                 << ov.pendingComplaints << " pending | "
+                 << ov.criticalActiveComplaints << " critical P1 active | "
+                 << ov.escalatedComplaints << " escalated\n"
+                 << "Mess Planned Today  : " << ov.messEstimatedMealsTotal << " meals on "
+                 << ov.messSummaryDate << " (" << formatPercentOrNa(ov.hasMessParticipationRate, ov.messParticipationRatePercent) << ")\n"
+                 << "Leaves              : " << ov.pendingLeaveRequests << " pending | "
+                 << ov.studentsCurrentlyOnLeave << " currently on approved leave\n";
+            string csvOut;
+            backend.exportHostelOverviewCsv(token, ov, csvOut);
+            cout << "\n--- CSV Export ---\n" << csvOut;
+        } else if (ch == 2) {
+            string cat, prio, blk;
+            cout << "Category filter (blank for all): ";
             if (!readLineSafe(cat, reachedEof)) return;
-            cout << "Priority filter (P1/P2/P3/P4, blank for any): ";
+            cout << "Priority filter (blank for all): ";
             if (!readLineSafe(prio, reachedEof)) return;
-            cout << "Status filter (Pending/In Progress/Resolved, blank for any): ";
-            if (!readLineSafe(status, reachedEof)) return;
-            cout << "Deadline state filter (On Track/Warning/Escalated/Resolved, blank for any): ";
-            if (!readLineSafe(dl, reachedEof)) return;
-            printComplaintListSummary(complaintManager.filterComplaints(cat, prio, status, dl, now), now);
-        } else if (choice == 5) {
-            cout << "\n--- Approaching Deadlines (75% Target Reached) ---\n";
-            printComplaintListSummary(complaintManager.getApproachingDeadlineComplaints(now), now);
-        } else if (choice == 6) {
-            cout << "\n--- Escalated & Overdue Complaints ---\n";
-            printComplaintListSummary(complaintManager.getEscalatedComplaints(now), now);
-        } else if (choice == 7) {
-            string cmpId, newStatus, notes, err;
-            cout << "Enter Complaint ID: ";
-            if (!readLineSafe(cmpId, reachedEof)) return;
-            cout << "Enter new status (In Progress / Resolved): ";
-            if (!readLineSafe(newStatus, reachedEof)) return;
-            if (newStatus == "Resolved") {
-                cout << "Enter resolution notes: ";
-                if (!readLineSafe(notes, reachedEof)) return;
-            }
-            if (complaintManager.updateComplaintStatus(warden.getUserId(), cmpId, newStatus, notes, err)) {
-                cout << "Status updated and saved successfully.\n";
-            } else {
-                cout << "Update failed: " << err << "\n";
-            }
-        } else if (choice == 8) {
-            string cmpId, newPrio, reason, err;
-            cout << "Enter Complaint ID: ";
-            if (!readLineSafe(cmpId, reachedEof)) return;
-            cout << "Enter new priority (P1/P2/P3/P4): ";
-            if (!readLineSafe(newPrio, reachedEof)) return;
-            cout << "Enter mandatory reason for override: ";
-            if (!readLineSafe(reason, reachedEof)) return;
-            if (complaintManager.overrideComplaintPriority(warden.getUserId(), cmpId, newPrio, reason, err)) {
-                cout << "Priority overridden and deadline recalculated.\n";
-            } else {
-                cout << "Override failed: " << err << "\n";
-            }
-        } else if (choice == 9) {
-            cout << "Enter Complaint ID (or leave blank for full history): ";
-            string cmpId;
-            if (!readLineSafe(cmpId, reachedEof)) return;
-            vector<ComplaintEvent> events = cmpId.empty()
-                ? complaintManager.getAllHistory()
-                : complaintManager.getComplaintHistory(cmpId);
-            if (events.empty()) {
-                cout << "No history events found.\n";
-            } else {
-                for (const auto& ev : events) {
-                    ev.display();
-                }
-            }
-        } else if (choice == 10) {
-            string reason, undoneId, err;
-            cout << "Enter reason for undo: ";
-            if (!readLineSafe(reason, reachedEof)) return;
-            if (complaintManager.undoLastStatusChange(warden.getUserId(), reason, undoneId, err)) {
-                cout << "Undid last status change for " << undoneId << " (reverted to Pending).\n";
-            } else {
-                cout << "Undo failed: " << err << "\n";
-            }
-        } else if (choice == 11) {
-            runWardenRoomSubmenu(roomManager, warden, reachedEof);
-            if (reachedEof) return;
-        } else if (choice == 12) {
-            runWardenMessSubmenu(messManager, roomManager, leaveManager, warden, reachedEof);
-            if (reachedEof) return;
-        } else if (choice == 13) {
-            runWardenLeaveSubmenu(leaveManager, warden, reachedEof);
-            if (reachedEof) return;
-        } else if (choice == 14) {
-            inWardenMenu = false;
+            cout << "Block name filter (blank for all): ";
+            if (!readLineSafe(blk, reachedEof)) return;
+            ComplaintAnalytics stats;
+            BackendStatus st = backend.getComplaintAnalytics(token, 0, 0, cat, prio, blk, stats);
+            if (!st.ok) { cout << "Failed: " << st.message << "\n"; continue; }
+            string csvOut;
+            backend.exportComplaintAnalyticsCsv(token, stats, csvOut);
+            cout << "\nTotal: " << stats.totalComplaints << " | Pending: " << stats.pendingComplaints
+                 << " | In Progress: " << stats.inProgressComplaints << " | Resolved: " << stats.resolvedComplaints
+                 << " | Escalated: " << stats.escalatedOverdueComplaints << "\n"
+                 << "Resolution Rate: " << formatPercentOrNa(stats.hasResolutionRate, stats.resolutionRatePercent)
+                 << " | Mean Res. Minutes: "
+                 << (stats.hasMeanResolutionMinutes ? to_string(static_cast<long long>(stats.meanResolutionMinutes)) : "N/A") << "\n"
+                 << csvOut;
+        } else if (ch == 3) {
+            RoomAnalytics stats;
+            BackendStatus st = backend.getRoomAnalytics(token, stats);
+            if (!st.ok) { cout << "Failed: " << st.message << "\n"; continue; }
+            string csvOut;
+            backend.exportRoomAnalyticsCsv(token, stats, csvOut);
+            cout << csvOut;
+        } else if (ch == 4) {
+            string fromD, toD;
+            cout << "From date (YYYY-MM-DD): ";
+            if (!readLineSafe(fromD, reachedEof)) return;
+            cout << "To date (YYYY-MM-DD): ";
+            if (!readLineSafe(toD, reachedEof)) return;
+            MessAnalytics stats;
+            BackendStatus st = backend.getMessAnalytics(token, fromD, toD, stats);
+            if (!st.ok) { cout << "Failed: " << st.message << "\n"; continue; }
+            string csvOut;
+            backend.exportMessAnalyticsCsv(token, stats, csvOut);
+            cout << csvOut;
+        } else if (ch == 5) {
+            LeaveAnalytics stats;
+            BackendStatus st = backend.getLeaveAnalytics(token, 0, 0, stats);
+            if (!st.ok) { cout << "Failed: " << st.message << "\n"; continue; }
+            string csvOut;
+            backend.exportLeaveAnalyticsCsv(token, stats, csvOut);
+            cout << csvOut;
+        } else {
+            inMenu = false;
         }
     }
 }
+
+void runWardenComplaintMenu(HostelBackend& backend, const string& token, bool& reachedEof) {
+    bool inMenu = true;
+    while (inMenu) {
+        cout << "\n--- Warden Complaint Management ---\n"
+             << "1. View all complaints\n2. View prioritised queue\n3. Search by ID\n4. Filter\n"
+             << "5. Update status\n6. Override priority\n7. View history\n8. Undo last status change\n9. Back\nEnter choice (1-9): ";
+        int ch = 0;
+        if (!readMenuChoice(1, 9, ch, reachedEof)) {
+            if (reachedEof) return;
+            cout << "Invalid choice.\n";
+            continue;
+        }
+        time_t now = time(nullptr);
+        if (ch == 1) {
+            vector<Complaint> list;
+            backend.getAllComplaints(token, list, now);
+            printComplaintList(list, now);
+        } else if (ch == 2) {
+            vector<Complaint> pending, inProg;
+            backend.getPrioritizedComplaints(token, pending, inProg, now);
+            cout << "\n--- Prioritised Pending ---\n";
+            printComplaintList(pending, now);
+            cout << "\n--- In Progress ---\n";
+            printComplaintList(inProg, now);
+        } else if (ch == 3) {
+            string id;
+            cout << "Complaint ID: ";
+            if (!readLineSafe(id, reachedEof)) return;
+            Complaint c;
+            BackendStatus st = backend.findComplaintForWarden(token, id, c, now);
+            if (st.ok) printComplaintDetailed(c, now);
+            else cout << st.message << "\n";
+        } else if (ch == 4) {
+            string cat, prio, status, dl;
+            cout << "Category (blank for any): "; if (!readLineSafe(cat, reachedEof)) return;
+            cout << "Priority (blank for any): "; if (!readLineSafe(prio, reachedEof)) return;
+            cout << "Status (blank for any): "; if (!readLineSafe(status, reachedEof)) return;
+            cout << "Deadline State (blank for any): "; if (!readLineSafe(dl, reachedEof)) return;
+            vector<Complaint> list;
+            backend.filterComplaints(token, cat, prio, status, dl, list, now);
+            printComplaintList(list, now);
+        } else if (ch == 5) {
+            string id, stStr, notes;
+            cout << "Complaint ID: "; if (!readLineSafe(id, reachedEof)) return;
+            cout << "New status (In Progress / Resolved): "; if (!readLineSafe(stStr, reachedEof)) return;
+            if (stStr == "Resolved") {
+                cout << "Resolution notes: "; if (!readLineSafe(notes, reachedEof)) return;
+            }
+            BackendStatus st = backend.updateComplaintStatus(token, id, stStr, notes, now);
+            cout << (st.ok ? "Updated.\n" : ("Failed: " + st.message + "\n"));
+        } else if (ch == 6) {
+            string id, p, r;
+            cout << "Complaint ID: "; if (!readLineSafe(id, reachedEof)) return;
+            cout << "New priority (P1/P2/P3/P4): "; if (!readLineSafe(p, reachedEof)) return;
+            cout << "Reason: "; if (!readLineSafe(r, reachedEof)) return;
+            BackendStatus st = backend.overrideComplaintPriority(token, id, p, r, now);
+            cout << (st.ok ? "Priority overridden.\n" : ("Failed: " + st.message + "\n"));
+        } else if (ch == 7) {
+            string id;
+            cout << "Complaint ID (blank for all): "; if (!readLineSafe(id, reachedEof)) return;
+            vector<ComplaintEvent> evs;
+            backend.getComplaintHistory(token, id, evs, now);
+            for (const auto& ev : evs) ev.display();
+        } else if (ch == 8) {
+            string r, undone;
+            cout << "Undo reason: "; if (!readLineSafe(r, reachedEof)) return;
+            BackendStatus st = backend.undoComplaintStatusChange(token, r, undone, now);
+            cout << (st.ok ? ("Undid " + undone + "\n") : ("Failed: " + st.message + "\n"));
+        } else {
+            inMenu = false;
+        }
+    }
+}
+
+void runWardenRoomMenu(HostelBackend& backend, const string& token, bool& reachedEof) {
+    bool inMenu = true;
+    while (inMenu) {
+        cout << "\n--- Warden Room Management ---\n"
+             << "1. Create block\n2. Create room\n3. View blocks & rooms\n"
+             << "4. Allocate student\n5. Vacate student\n6. Review pending transfers (FIFO)\n"
+             << "7. Update room capacity\n8. Back\nEnter choice (1-8): ";
+        int ch = 0;
+        if (!readMenuChoice(1, 8, ch, reachedEof)) {
+            if (reachedEof) return;
+            cout << "Invalid choice.\n";
+            continue;
+        }
+        if (ch == 1) {
+            string name, id;
+            cout << "Block name: "; if (!readLineSafe(name, reachedEof)) return;
+            BackendStatus st = backend.createBlock(token, name, id);
+            cout << (st.ok ? ("Created: " + id + "\n") : ("Failed: " + st.message + "\n"));
+        } else if (ch == 2) {
+            string blkId, rmNo, rmId;
+            int cap = 0;
+            cout << "Block ID: "; if (!readLineSafe(blkId, reachedEof)) return;
+            cout << "Room number: "; if (!readLineSafe(rmNo, reachedEof)) return;
+            cout << "Capacity: ";
+            if (!readMenuChoice(1, 1000, cap, reachedEof)) { if (reachedEof) return; continue; }
+            BackendStatus st = backend.createRoom(token, blkId, rmNo, cap, rmId);
+            cout << (st.ok ? ("Created: " + rmId + "\n") : ("Failed: " + st.message + "\n"));
+        } else if (ch == 3) {
+            vector<HostelBlock> blks;
+            vector<Room> rms;
+            backend.getAllBlocks(token, blks);
+            backend.getAllRoomsForWarden(token, false, "", "", 0, rms);
+            for (const auto& b : blks) b.display();
+            for (const auto& r : rms) r.displayForWarden(r.getBlockId());
+        } else if (ch == 4) {
+            string stuId, rmId, allocId;
+            cout << "Student ID: "; if (!readLineSafe(stuId, reachedEof)) return;
+            cout << "Room ID: "; if (!readLineSafe(rmId, reachedEof)) return;
+            BackendStatus st = backend.allocateStudent(token, stuId, rmId, allocId);
+            cout << (st.ok ? ("Allocated: " + allocId + "\n") : ("Failed: " + st.message + "\n"));
+        } else if (ch == 5) {
+            string stuId;
+            cout << "Student ID: "; if (!readLineSafe(stuId, reachedEof)) return;
+            BackendStatus st = backend.vacateStudent(token, stuId);
+            cout << (st.ok ? "Vacated.\n" : ("Failed: " + st.message + "\n"));
+        } else if (ch == 6) {
+            vector<RoomTransferRequest> pending;
+            backend.getPendingTransfers(token, pending);
+            if (pending.empty()) { cout << "No pending transfers.\n"; continue; }
+            for (const auto& t : pending) t.display();
+            string trfId, dec, note;
+            cout << "Transfer ID (blank to cancel): "; if (!readLineSafe(trfId, reachedEof)) return;
+            if (trfId.empty()) continue;
+            cout << "Approve (a) or Reject (r)?: "; if (!readLineSafe(dec, reachedEof)) return;
+            bool approve = (!dec.empty() && (dec[0] == 'a' || dec[0] == 'A'));
+            cout << "Decision note: "; if (!readLineSafe(note, reachedEof)) return;
+            BackendStatus st = backend.decideTransfer(token, trfId, approve, note);
+            cout << (st.ok ? (st.message + "\n") : ("Failed: " + st.message + "\n"));
+        } else if (ch == 7) {
+            string rmId;
+            int cap = 0;
+            cout << "Room ID: "; if (!readLineSafe(rmId, reachedEof)) return;
+            cout << "New capacity: ";
+            if (!readMenuChoice(1, 1000, cap, reachedEof)) { if (reachedEof) return; continue; }
+            BackendStatus st = backend.updateRoomCapacity(token, rmId, cap);
+            cout << (st.ok ? "Updated.\n" : ("Failed: " + st.message + "\n"));
+        } else {
+            inMenu = false;
+        }
+    }
+}
+
+void runWardenMessMenu(HostelBackend& backend, const string& token, bool& reachedEof) {
+    bool inMenu = true;
+    while (inMenu) {
+        cout << "\n--- Warden Mess Management ---\n"
+             << "1. View weekly menu & deadlines\n2. Update menu slot\n"
+             << "3. View meal demand summary\n4. View finalized counts & CSV export\n5. Back\nEnter choice (1-5): ";
+        int ch = 0;
+        if (!readMenuChoice(1, 5, ch, reachedEof)) {
+            if (reachedEof) return;
+            cout << "Invalid choice.\n";
+            continue;
+        }
+        if (ch == 1) {
+            vector<MessMenuEntry> menu;
+            vector<MealDeadline> dls;
+            backend.getWeeklyMenu(token, "", menu, dls);
+            for (const auto& e : menu) e.display();
+            for (const auto& d : dls) d.display();
+        } else if (ch == 2) {
+            string wd, meal, text, en;
+            cout << "Weekday: "; if (!readLineSafe(wd, reachedEof)) return;
+            cout << "Meal: "; if (!readLineSafe(meal, reachedEof)) return;
+            cout << "Menu description: "; if (!readLineSafe(text, reachedEof)) return;
+            cout << "Enabled? (y/n): "; if (!readLineSafe(en, reachedEof)) return;
+            bool enabled = (!en.empty() && (en[0] == 'y' || en[0] == 'Y'));
+            BackendStatus st = backend.updateMenuEntry(token, wd, meal, text, enabled);
+            cout << (st.ok ? "Menu updated.\n" : ("Failed: " + st.message + "\n"));
+        } else if (ch == 3) {
+            string d, m;
+            cout << "Date (YYYY-MM-DD): "; if (!readLineSafe(d, reachedEof)) return;
+            cout << "Meal: "; if (!readLineSafe(m, reachedEof)) return;
+            MealDemandSummary s;
+            BackendStatus st = backend.getMealDemandSummary(token, d, m, s);
+            if (!st.ok) { cout << "Failed: " << st.message << "\n"; continue; }
+            cout << (s.finalized ? "Finalized Planned Demand" : "Live Estimated Planned Demand")
+                 << " | Eligible: " << s.eligibleResidents
+                 << " | Opt-Outs: " << s.manualOptOuts
+                 << " | Leaves: " << s.leaveExclusions
+                 << " | Overlap: " << s.bothExcluded
+                 << " | Expected: " << s.expectedCount << "\n";
+        } else if (ch == 4) {
+            vector<MealCountRecord> recs;
+            string csv;
+            backend.getFinalizedMealCounts(token, "", "", "", recs, csv);
+            for (const auto& r : recs) r.display();
+            cout << csv;
+        } else {
+            inMenu = false;
+        }
+    }
+}
+
+void runWardenLeaveMenu(HostelBackend& backend, const string& token, bool& reachedEof) {
+    bool inMenu = true;
+    while (inMenu) {
+        cout << "\n--- Warden Leave Management ---\n"
+             << "1. Review pending leave requests (FIFO)\n2. View scheduled active leaves\n"
+             << "3. View all leaves\n4. Back\nEnter choice (1-4): ";
+        int ch = 0;
+        if (!readMenuChoice(1, 4, ch, reachedEof)) {
+            if (reachedEof) return;
+            cout << "Invalid choice.\n";
+            continue;
+        }
+        if (ch == 1) {
+            vector<LeaveRequest> pending;
+            backend.getPendingLeavesFifo(token, pending);
+            if (pending.empty()) { cout << "No pending leaves.\n"; continue; }
+            for (const auto& l : pending) l.display();
+            string lvId, dec, note;
+            cout << "Leave ID (blank to cancel): "; if (!readLineSafe(lvId, reachedEof)) return;
+            if (lvId.empty()) continue;
+            cout << "Approve (a) or Reject (r)?: "; if (!readLineSafe(dec, reachedEof)) return;
+            bool approve = (!dec.empty() && (dec[0] == 'a' || dec[0] == 'A'));
+            cout << "Decision note: "; if (!readLineSafe(note, reachedEof)) return;
+            BackendStatus st = backend.decideLeave(token, lvId, approve, note);
+            cout << (st.ok ? (st.message + "\n") : ("Failed: " + st.message + "\n"));
+        } else if (ch == 2) {
+            vector<LeaveRequest> list;
+            backend.getScheduledActiveLeaves(token, list);
+            for (const auto& l : list) l.display();
+        } else if (ch == 3) {
+            vector<LeaveRequest> list;
+            backend.getAllLeaves(token, "", list);
+            for (const auto& l : list) l.display();
+        } else {
+            inMenu = false;
+        }
+    }
+}
+
+void runWardenPortal(HostelBackend& backend, AuthSession& session, bool& reachedEof) {
+    bool inPortal = true;
+    while (inPortal) {
+        cout << "\n=== Warden Menu (" << session.name << " | " << session.userId << ") ===\n"
+             << "1. Student & Account Management\n"
+             << "2. Complaint Management\n"
+             << "3. Room Management\n"
+             << "4. Mess Management\n"
+             << "5. Leave Management\n"
+             << "6. Campus Graph & Route Optimization\n"
+             << "7. Analytics & Reports\n"
+             << "8. My Profile & Password\n"
+             << "9. Logout\nEnter choice (1-9): ";
+        int ch = 0;
+        if (!readMenuChoice(1, 9, ch, reachedEof)) {
+            if (reachedEof) return;
+            cout << "Invalid choice.\n";
+            continue;
+        }
+        if (ch == 1) runWardenStudentAdminSubmenu(backend, session.token, reachedEof);
+        else if (ch == 2) runWardenComplaintMenu(backend, session.token, reachedEof);
+        else if (ch == 3) runWardenRoomMenu(backend, session.token, reachedEof);
+        else if (ch == 4) runWardenMessMenu(backend, session.token, reachedEof);
+        else if (ch == 5) runWardenLeaveMenu(backend, session.token, reachedEof);
+        else if (ch == 6) runWardenCampusMenu(backend, session.token, reachedEof);
+        else if (ch == 7) runWardenAnalyticsMenu(backend, session.token, reachedEof);
+        else if (ch == 8) runProfileMenu(backend, session.token, reachedEof);
+        else {
+            backend.logout(session.token);
+            cout << "Logged out.\n";
+            inPortal = false;
+        }
+        if (reachedEof) return;
+    }
+}
+
+} // namespace
 
 int main(int argc, char* argv[]) {
     string dataDir = "data";
@@ -1157,59 +1046,55 @@ int main(int argc, char* argv[]) {
             }
             dataDir = argv[++i];
         } else {
-            cerr << "Unknown argument: " << arg << "\nUsage: hostelos [--data-dir <path>]\n";
+            cerr << "Unknown argument: " << arg << "\n";
             return 1;
         }
     }
 
-    ComplaintManager complaintManager(dataDir);
-    RoomManager roomManager(dataDir);
-    LeaveManager leaveManager(dataDir);
-    MessManager messManager(dataDir);
+    HostelBackend backend(dataDir);
     string initError;
-
-    if (!complaintManager.initialize(initError)) {
-        cerr << "Startup error (Complaints): " << initError << "\n";
-        cerr << "Existing CSV files were not modified. Please fix or restore "
-             << dataDir << "/ before retrying.\n";
-        return 1;
-    }
-    if (!roomManager.initialize(initError)) {
-        cerr << "Startup error (Rooms): " << initError << "\n";
-        cerr << "Existing CSV files were not modified. Please fix or restore "
-             << dataDir << "/ before retrying.\n";
-        return 1;
-    }
-    if (!leaveManager.initialize(initError)) {
-        cerr << "Startup error (Leave): " << initError << "\n";
-        cerr << "Existing CSV files were not modified. Please fix or restore "
-             << dataDir << "/ before retrying.\n";
-        return 1;
-    }
-    if (!messManager.initialize(roomManager, leaveManager, initError)) {
-        cerr << "Startup error (Mess): " << initError << "\n";
-        cerr << "Existing CSV files were not modified. Please fix or restore "
-             << dataDir << "/ before retrying.\n";
+    if (!backend.initialize(initError)) {
+        cerr << "Startup error: " << initError << "\n"
+             << "Existing CSV files were not modified. Fix or restore " << dataDir << "/ before retrying.\n";
         return 1;
     }
 
-    // Clearly identified dummy demo accounts (full auth/registration comes in a later phase)
-    Student demoStudent1("STU-101", "Aarav Sharma (Demo)", "Unallocated");
-    Student demoStudent2("STU-102", "Diya Patel (Demo)", "Unallocated");
-    Student demoStudent3("STU-103", "Kabir Mehta (Demo)", "Unallocated");
-    Warden demoWarden("WRD-01", "Dr. Rajesh Verma (Demo)", "All Blocks");
+    cout << "======================================================\n";
+    cout << "              Welcome to HostelOS (v2.0)              \n";
+    cout << "   Complete Core Backend (Auth + 7 Modules + CSV)     \n";
+    cout << "======================================================\n";
 
-    showWelcomeMessage();
-
-    bool isRunning = true;
     bool reachedEof = false;
 
-    while (isRunning) {
-        cout << "\n--- Main Menu ---\n";
-        cout << "1. Student Login (Demo Account)\n";
-        cout << "2. Warden Login (Demo Account)\n";
-        cout << "3. Exit\n";
-        cout << "Enter your choice (1-3): ";
+    // First-time Warden bootstrap allowed ONLY on a genuinely uninitialized installation
+    if (backend.canRegisterInitialWarden()) {
+        cout << "\n[First-Time Installation Setup]\n"
+             << "No Warden account exists yet. Please create the initial Warden account.\n";
+        while (backend.canRegisterInitialWarden() && !reachedEof) {
+            string name, pass, wrdId;
+            cout << "Enter Initial Warden Name: ";
+            if (!readLineSafe(name, reachedEof)) break;
+            cout << "Enter Initial Warden Password (min 8 chars): ";
+            if (!readLineSafe(pass, reachedEof)) break;
+            BackendStatus st = backend.registerInitialWarden(name, pass, wrdId);
+            if (st.ok) {
+                cout << "Initial Warden created! Your User ID is: " << wrdId << "\n";
+            } else {
+                cout << "Setup failed: " << st.message << "\n";
+            }
+        }
+        if (reachedEof) {
+            cout << "\nEnd of input reached. Exiting HostelOS.\n";
+            return 0;
+        }
+    }
+
+    bool running = true;
+    while (running) {
+        cout << "\n--- Main Menu ---\n"
+             << "1. Login (Student or Warden)\n"
+             << "2. Register New Student Account\n"
+             << "3. Exit\nEnter choice (1-3): ";
 
         int choice = 0;
         if (!readMenuChoice(1, 3, choice, reachedEof)) {
@@ -1217,50 +1102,51 @@ int main(int argc, char* argv[]) {
                 cout << "\nEnd of input reached. Exiting HostelOS.\n";
                 break;
             }
-            cout << "Invalid input. Please enter a number from 1 to 3.\n";
+            cout << "Invalid input. Please enter 1, 2, or 3.\n";
             continue;
         }
 
         if (choice == 1) {
-            auto roomLabel = [&](const string& stuId) -> string {
-                string disp, rId;
-                return roomManager.getStudentActiveRoomDisplay(stuId, disp, rId) ? disp : "Unallocated";
-            };
-            cout << "\nSelect Demo Student Account:\n";
-            cout << "1. " << demoStudent1.getUserId() << " - " << demoStudent1.getName()
-                 << " (" << roomLabel(demoStudent1.getUserId()) << ")\n";
-            cout << "2. " << demoStudent2.getUserId() << " - " << demoStudent2.getName()
-                 << " (" << roomLabel(demoStudent2.getUserId()) << ")\n";
-            cout << "3. " << demoStudent3.getUserId() << " - " << demoStudent3.getName()
-                 << " (" << roomLabel(demoStudent3.getUserId()) << ")\n";
-            cout << "Enter choice (1-3): ";
-
-            int stuChoice = 0;
-            if (!readMenuChoice(1, 3, stuChoice, reachedEof)) {
-                if (reachedEof) {
-                    cout << "\nEnd of input reached. Exiting HostelOS.\n";
-                    break;
-                }
-                cout << "Invalid student selection.\n";
+            string id, pass;
+            cout << "Enter User ID / Student ID / Roll Number: ";
+            if (!readLineSafe(id, reachedEof)) break;
+            cout << "Enter Password: ";
+            if (!readLineSafe(pass, reachedEof)) break;
+            AuthSession session;
+            BackendStatus st = backend.login(id, pass, session);
+            if (!st.ok) {
+                cout << "Login failed: " << st.message << "\n";
                 continue;
             }
-            const Student& chosen = (stuChoice == 1)
-                ? demoStudent1
-                : ((stuChoice == 2) ? demoStudent2 : demoStudent3);
-            runStudentPortal(complaintManager, roomManager, messManager, leaveManager, chosen, reachedEof);
+            if (session.role == "Warden") {
+                runWardenPortal(backend, session, reachedEof);
+            } else {
+                runStudentPortal(backend, session, reachedEof);
+            }
             if (reachedEof) {
                 cout << "\nEnd of input reached. Exiting HostelOS.\n";
                 break;
             }
         } else if (choice == 2) {
-            runWardenPortal(complaintManager, roomManager, messManager, leaveManager, demoWarden, reachedEof);
-            if (reachedEof) {
-                cout << "\nEnd of input reached. Exiting HostelOS.\n";
-                break;
+            string name, roll, pass, prefRoom, uId, sId;
+            cout << "Enter Full Name: ";
+            if (!readLineSafe(name, reachedEof)) break;
+            cout << "Enter Roll Number: ";
+            if (!readLineSafe(roll, reachedEof)) break;
+            cout << "Enter Password (min 8 chars): ";
+            if (!readLineSafe(pass, reachedEof)) break;
+            cout << "Preferred Room ID (optional, blank if none): ";
+            if (!readLineSafe(prefRoom, reachedEof)) break;
+            BackendStatus st = backend.registerStudent(name, roll, pass, prefRoom, uId, sId);
+            if (st.ok) {
+                cout << "Registration submitted! Student ID: " << sId << " (User ID: " << uId
+                     << "). Pending Warden approval before login.\n";
+            } else {
+                cout << "Registration failed: " << st.message << "\n";
             }
-        } else if (choice == 3) {
+        } else {
             cout << "\nThank you for using HostelOS. Goodbye!\n";
-            isRunning = false;
+            running = false;
         }
     }
 

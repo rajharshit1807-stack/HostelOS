@@ -66,6 +66,12 @@ public:
         }
     }
 
+    void setNodeId(const std::string& newNodeId) {
+        if (valid) {
+            nodeId = newNodeId;
+        }
+    }
+
     void display() const {
         if (!valid) {
             std::cout << "Invalid hostel block record.\n";
@@ -73,7 +79,11 @@ public:
         }
         std::cout << "Block ID : " << blockId
                   << " | Name: " << name
-                  << " | Status: " << (active ? "Active" : "Inactive") << "\n";
+                  << " | Status: " << (active ? "Active" : "Inactive");
+        if (!nodeId.empty()) {
+            std::cout << " | Campus Node: " << nodeId;
+        }
+        std::cout << "\n";
     }
 };
 

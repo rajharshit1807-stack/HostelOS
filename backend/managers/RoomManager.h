@@ -102,6 +102,11 @@ public:
                         bool active,
                         std::string& errorMessage);
 
+    bool setBlockNodeId(const std::string& wardenId,
+                        const std::string& blockId,
+                        const std::string& nodeId,
+                        std::string& errorMessage);
+
     bool createRoom(const std::string& wardenId,
                     const std::string& blockId,
                     const std::string& roomNumber,
@@ -181,6 +186,8 @@ public:
 
     // Warden-facing queries
     std::vector<HostelBlock> getAllBlocks() const;
+    bool findBlockById(const std::string& blockId, HostelBlock& outBlock) const;
+    bool isCampusNodeInUse(const std::string& nodeId, std::string& outBlockId) const;
     std::vector<Room> getAllRoomsForWarden(bool onlyAvailable = false,
                                            const std::string& blockFilter = "",
                                            const std::string& roomNumberFilter = "",

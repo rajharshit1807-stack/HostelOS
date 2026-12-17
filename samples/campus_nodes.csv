@@ -1,0 +1,12 @@
+nodeId,name,type
+NODE-101,Maintenance Office,Maintenance
+NODE-102,Main Gate,Gate
+NODE-103,Central Junction,Junction
+NODE-104,Hostel Block A (Fictional),Hostel
+NODE-105,Hostel Block B (Fictional),Hostel
+NODE-106,Central Mess Hall (Fictional),Mess
+NODE-107,Academic Block (Fictional),Academic
+NODE-108,Campus Library (Fictional),Library
+NODE-109,Sports Ground (Fictional),Sports
+NODE-110,Medical Centre (Fictional),Medical
+NODE-111,Administration Block (Fictional),Admin

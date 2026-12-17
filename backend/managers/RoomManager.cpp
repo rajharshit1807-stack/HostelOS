@@ -362,6 +362,36 @@ bool RoomManager::setBlockActive(const std::string& wardenId,
     return true;
 }
 
+bool RoomManager::setBlockNodeId(const std::string& wardenId,
+                                 const std::string& blockId,
+                                 const std::string& nodeId,
+                                 std::string& errorMessage) {
+    errorMessage.clear();
+    if (!initialized) {
+        errorMessage = "RoomManager is not initialized.";
+        return false;
+    }
+    if (!isKnownWarden(wardenId)) {
+        errorMessage = "Unauthorized or unknown warden ID '" + wardenId + "'.";
+        return false;
+    }
+    std::size_t bIdx = 0;
+    if (!blockIdIndex.find(blockId, bIdx)) {
+        errorMessage = "Block ID '" + blockId + "' not found.";
+        return false;
+    }
+
+    const auto prevBlocks = blocks;
+    const auto prevRooms = rooms;
+    const auto prevAllocs = allocations;
+    const auto prevTrfs = transfers;
+    const int pBlk = nextBlockNum, pRm = nextRoomNum, pAl = nextAllocationNum, pTr = nextTransferNum;
+
+    blocks[bIdx].setNodeId(nodeId);
+    return saveStateWithRollback(prevBlocks, prevRooms, prevAllocs, prevTrfs,
+                                 pBlk, pRm, pAl, pTr, errorMessage);
+}
+
 bool RoomManager::createRoom(const std::string& wardenId,
                              const std::string& blockId,
                              const std::string& roomNumber,
@@ -1107,4 +1137,27 @@ std::vector<RoomAllocation> RoomManager::getRoomAllocationHistory(const std::str
         }
     }
     return result;
+}
+
+bool RoomManager::findBlockById(const std::string& blockId, HostelBlock& outBlock) const {
+    std::size_t idx = 0;
+    if (!blockIdIndex.find(blockId, idx)) {
+        return false;
+    }
+    outBlock = blocks[idx];
+    return true;
+}
+
+bool RoomManager::isCampusNodeInUse(const std::string& nodeId, std::string& outBlockId) const {
+    outBlockId.clear();
+    if (nodeId.empty()) {
+        return false;
+    }
+    for (const HostelBlock& b : blocks) {
+        if (b.getNodeId() == nodeId) {
+            outBlockId = b.getBlockId();
+            return true;
+        }
+    }
+    return false;
 }

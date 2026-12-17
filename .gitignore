@@ -39,5 +39,7 @@ data/
 .room_commit_journal
 .mess_commit_journal
 .leave_commit_journal
+.route_commit_journal
+.user_commit_journal
 backend/tests/tmp_*/
 backend/tests/manual_demo_data/
