@@ -1,9 +1,6 @@
-import { ArrowRight, Clock, Navigation, Route } from "lucide-react";
+import { ArrowRight, Navigation, Route } from "lucide-react";
 import { AlertBanner, Badge } from "../ui";
 import type { ShortestPathResultDto } from "../../types/api";
-
-// Approximate walking pace (1.2 m/s = 72 m/min), displayed as an estimate only.
-const APPROX_WALKING_METRES_PER_MIN = 72;
 
 export function RouteResultCard({ route }: { route: ShortestPathResultDto }) {
   if (!route.reachable || route.path.length === 0) {
@@ -19,10 +16,6 @@ export function RouteResultCard({ route }: { route: ShortestPathResultDto }) {
     );
   }
 
-  const approxMinutes =
-    route.totalDistanceMetres > 0
-      ? Math.max(1, Math.round(route.totalDistanceMetres / APPROX_WALKING_METRES_PER_MIN))
-      : 0;
   const isSameLocation = route.path.length === 1;
   const startName = route.path[0].name;
   const endName = route.path[route.path.length - 1].name;
@@ -44,22 +37,12 @@ export function RouteResultCard({ route }: { route: ShortestPathResultDto }) {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="info">
-            <span className="inline-flex items-center gap-1">
-              <Route className="h-3.5 w-3.5" aria-hidden="true" />
-              {route.totalDistanceMetres} m total
-            </span>
-          </Badge>
-          {approxMinutes > 0 && (
-            <Badge variant="neutral">
-              <span className="inline-flex items-center gap-1">
-                <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                ~{approxMinutes} min walk
-              </span>
-            </Badge>
-          )}
-        </div>
+        <Badge variant="info">
+          <span className="inline-flex items-center gap-1">
+            <Route className="h-3.5 w-3.5" aria-hidden="true" />
+            {route.totalDistanceMetres} m total
+          </span>
+        </Badge>
       </div>
 
       <ol aria-label="Step-by-step route" className="space-y-2">
@@ -104,12 +87,6 @@ export function RouteResultCard({ route }: { route: ShortestPathResultDto }) {
           );
         })}
       </ol>
-
-      {approxMinutes > 0 && (
-        <p className="text-[11px] text-[var(--text-secondary)]">
-          Walking time is an approximate estimate (~1.2 m/s).
-        </p>
-      )}
     </div>
   );
 }

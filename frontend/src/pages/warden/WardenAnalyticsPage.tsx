@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Download, RefreshCw } from "lucide-react";
 import {
   downloadComplaintAnalyticsCsv,
@@ -93,6 +93,13 @@ function validateMessDateRange(fromYmd: string, toYmd: string): string | null {
   return null;
 }
 
+function formatResolutionHours(report: ComplaintAnalyticsDto): string {
+  if (!report.hasMeanResolutionMinutes || report.meanResolutionMinutes === null) {
+    return "N/A";
+  }
+  return `${(report.meanResolutionMinutes / 60).toFixed(2)} hrs`;
+}
+
 export function WardenAnalyticsPage() {
   const { showToast } = useToast();
   const todayIst = useMemo(() => getTodayDateIST(), []);
@@ -136,13 +143,23 @@ export function WardenAnalyticsPage() {
   // Export busy indicator
   const [exportingType, setExportingType] = useState<string | null>(null);
 
+  // Request-sequence refs prevent stale out-of-order responses from overwriting newer filter results
+  const cmpReqSeqRef = useRef(0);
+  const messReqSeqRef = useRef(0);
+  const leaveReqSeqRef = useRef(0);
+
   const fetchComplaints = useCallback(
     async (fDate: string, tDate: string, cat: string, prio: string, blk: string) => {
+      if ((fDate && !tDate) || (!fDate && tDate)) {
+        setCmpFilterError("Select both From date and To date, or clear both for all dates.");
+        return;
+      }
       const range = toIstRangeEpochs(fDate, tDate);
       if (range.error) {
         setCmpFilterError(range.error);
         return;
       }
+      const seq = ++cmpReqSeqRef.current;
       setCmpFilterError(null);
       setLoadingCmp(true);
       try {
@@ -153,13 +170,17 @@ export function WardenAnalyticsPage() {
           priority: prio || undefined,
           block: blk || undefined,
         });
+        if (seq !== cmpReqSeqRef.current) return;
         setCmpReport(res);
       } catch (err) {
+        if (seq !== cmpReqSeqRef.current) return;
         setCmpFilterError(
           err instanceof ApiError ? err.message : "Could not load complaint analytics."
         );
       } finally {
-        setLoadingCmp(false);
+        if (seq === cmpReqSeqRef.current) {
+          setLoadingCmp(false);
+        }
       }
     },
     []
@@ -171,24 +192,34 @@ export function WardenAnalyticsPage() {
       setMessFilterError(validationErr);
       return;
     }
+    const seq = ++messReqSeqRef.current;
     setMessFilterError(null);
     setLoadingMess(true);
     try {
       const res = await getMessAnalyticsReport({ fromDate: fDate, toDate: tDate });
+      if (seq !== messReqSeqRef.current) return;
       setMessReport(res);
     } catch (err) {
+      if (seq !== messReqSeqRef.current) return;
       setMessFilterError(err instanceof ApiError ? err.message : "Could not load mess analytics.");
     } finally {
-      setLoadingMess(false);
+      if (seq === messReqSeqRef.current) {
+        setLoadingMess(false);
+      }
     }
   }, []);
 
   const fetchLeaves = useCallback(async (fDate: string, tDate: string) => {
+    if ((fDate && !tDate) || (!fDate && tDate)) {
+      setLeaveFilterError("Select both From date and To date, or clear both for all dates.");
+      return;
+    }
     const range = toIstRangeEpochs(fDate, tDate);
     if (range.error) {
       setLeaveFilterError(range.error);
       return;
     }
+    const seq = ++leaveReqSeqRef.current;
     setLeaveFilterError(null);
     setLoadingLeave(true);
     try {
@@ -196,17 +227,21 @@ export function WardenAnalyticsPage() {
         fromAt: range.fromAt,
         toAt: range.toAt,
       });
+      if (seq !== leaveReqSeqRef.current) return;
       setLeaveReport(res);
     } catch (err) {
+      if (seq !== leaveReqSeqRef.current) return;
       setLeaveFilterError(
         err instanceof ApiError ? err.message : "Could not load leave analytics."
       );
     } finally {
-      setLoadingLeave(false);
+      if (seq === leaveReqSeqRef.current) {
+        setLoadingLeave(false);
+      }
     }
   }, []);
 
-  const loadAll = useCallback(async () => {
+  const loadCore = useCallback(async () => {
     setLoadingInitial(true);
     setErrorMsg(null);
     try {
@@ -222,12 +257,6 @@ export function WardenAnalyticsPage() {
       setRoomReport(rmRep);
       setBlocks(blkList);
       setRooms(rmList);
-
-      await Promise.all([
-        fetchComplaints(cmpFromDate, cmpToDate, cmpCategory, cmpPriority, cmpBlock),
-        fetchMess(messFromDate, messToDate),
-        fetchLeaves(leaveFromDate, leaveToDate),
-      ]);
     } catch (err) {
       setErrorMsg(
         err instanceof ApiError ? err.message : "Failed to load analytics and reports."
@@ -235,12 +264,31 @@ export function WardenAnalyticsPage() {
     } finally {
       setLoadingInitial(false);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fetchComplaints, fetchMess, fetchLeaves]);
+  }, []);
+
+  const handleRefreshAll = () => {
+    void loadCore();
+    void fetchComplaints(cmpFromDate, cmpToDate, cmpCategory, cmpPriority, cmpBlock);
+    void fetchMess(messFromDate, messToDate);
+    void fetchLeaves(leaveFromDate, leaveToDate);
+  };
 
   useEffect(() => {
-    void loadAll();
-  }, [loadAll]);
+    void loadCore();
+  }, [loadCore]);
+
+  // Automatically re-fetch whenever a valid filter combination changes (initial load + updates)
+  useEffect(() => {
+    void fetchComplaints(cmpFromDate, cmpToDate, cmpCategory, cmpPriority, cmpBlock);
+  }, [cmpFromDate, cmpToDate, cmpCategory, cmpPriority, cmpBlock, fetchComplaints]);
+
+  useEffect(() => {
+    void fetchMess(messFromDate, messToDate);
+  }, [messFromDate, messToDate, fetchMess]);
+
+  useEffect(() => {
+    void fetchLeaves(leaveFromDate, leaveToDate);
+  }, [leaveFromDate, leaveToDate, fetchLeaves]);
 
   // Derived block-wise occupancy from authoritative /api/blocks + /api/rooms
   const blockOccupancyRows = useMemo(() => {
@@ -339,37 +387,29 @@ export function WardenAnalyticsPage() {
     };
   }, [messReport]);
 
-  // Shortcut helpers
+  // Shortcut helpers (state updates automatically trigger validated effect fetches)
   const applyComplaintShortcut = (days: number | "all") => {
     if (days === "all") {
       setCmpFromDate("");
       setCmpToDate("");
-      void fetchComplaints("", "", cmpCategory, cmpPriority, cmpBlock);
     } else {
-      const f = addDaysToDateString(todayIst, -(days - 1));
-      setCmpFromDate(f);
+      setCmpFromDate(addDaysToDateString(todayIst, -(days - 1)));
       setCmpToDate(todayIst);
-      void fetchComplaints(f, todayIst, cmpCategory, cmpPriority, cmpBlock);
     }
   };
 
   const applyMessShortcut = (days: number) => {
-    const f = addDaysToDateString(todayIst, -(days - 1));
-    setMessFromDate(f);
+    setMessFromDate(addDaysToDateString(todayIst, -(days - 1)));
     setMessToDate(todayIst);
-    void fetchMess(f, todayIst);
   };
 
   const applyLeaveShortcut = (days: number | "all") => {
     if (days === "all") {
       setLeaveFromDate("");
       setLeaveToDate("");
-      void fetchLeaves("", "");
     } else {
-      const f = addDaysToDateString(todayIst, -(days - 1));
-      setLeaveFromDate(f);
+      setLeaveFromDate(addDaysToDateString(todayIst, -(days - 1)));
       setLeaveToDate(todayIst);
-      void fetchLeaves(f, todayIst);
     }
   };
 
@@ -382,6 +422,10 @@ export function WardenAnalyticsPage() {
       } else if (kind === "rooms") {
         await downloadRoomAnalyticsCsv();
       } else if (kind === "complaints") {
+        if ((cmpFromDate && !cmpToDate) || (!cmpFromDate && cmpToDate)) {
+          showToast("Select both From date and To date, or clear both for all dates.", "error");
+          return;
+        }
         const range = toIstRangeEpochs(cmpFromDate, cmpToDate);
         if (range.error) {
           showToast(range.error, "error");
@@ -402,6 +446,10 @@ export function WardenAnalyticsPage() {
         }
         await downloadMessAnalyticsCsv({ fromDate: messFromDate, toDate: messToDate });
       } else {
+        if ((leaveFromDate && !leaveToDate) || (!leaveFromDate && leaveToDate)) {
+          showToast("Select both From date and To date, or clear both for all dates.", "error");
+          return;
+        }
         const range = toIstRangeEpochs(leaveFromDate, leaveToDate);
         if (range.error) {
           showToast(range.error, "error");
@@ -552,7 +600,7 @@ export function WardenAnalyticsPage() {
             Review live hostel occupancy, maintenance performance, expected meal demand, and leave summaries.
           </p>
         </div>
-        <Button variant="secondary" size="sm" onClick={() => void loadAll()}>
+        <Button variant="secondary" size="sm" onClick={handleRefreshAll}>
           <RefreshCw className="h-4 w-4" aria-hidden="true" />
           Refresh
         </Button>
@@ -778,7 +826,7 @@ export function WardenAnalyticsPage() {
                   </Button>
                 </div>
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6 items-end">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5 items-end">
                   <DateInput
                     label="From date"
                     value={cmpFromDate}
@@ -822,14 +870,6 @@ export function WardenAnalyticsPage() {
                       ...blocks.map((b) => ({ value: b.name, label: b.name })),
                     ]}
                   />
-                  <Button
-                    loading={loadingCmp}
-                    onClick={() =>
-                      void fetchComplaints(cmpFromDate, cmpToDate, cmpCategory, cmpPriority, cmpBlock)
-                    }
-                  >
-                    Apply Filters
-                  </Button>
                 </div>
 
                 {cmpFilterError && <AlertBanner variant="danger" message={cmpFilterError} />}
@@ -839,7 +879,7 @@ export function WardenAnalyticsPage() {
                 <LoadingIndicator label="Updating complaint analytics..." />
               ) : cmpReport ? (
                 <>
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                     <StatCard
                       label="Total Complaints"
                       value={cmpReport.totalComplaints}
@@ -852,14 +892,8 @@ export function WardenAnalyticsPage() {
                       tone="success"
                     />
                     <StatCard
-                      label="On-Time SLA Compliance"
-                      value={cmpReport.onTimeResolutionDisplay}
-                      subtext={`${cmpReport.escalatedOverdueComplaints} currently overdue`}
-                      tone={cmpReport.escalatedOverdueComplaints > 0 ? "danger" : "default"}
-                    />
-                    <StatCard
                       label="Average Resolution Time"
-                      value={cmpReport.meanResolutionDisplay}
+                      value={formatResolutionHours(cmpReport)}
                       subtext={
                         cmpReport.reliableResolvedCount > 0
                           ? `Based on ${cmpReport.reliableResolvedCount} resolved complaint${cmpReport.reliableResolvedCount === 1 ? "" : "s"}`
@@ -939,7 +973,7 @@ export function WardenAnalyticsPage() {
                   </Button>
                 </div>
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 items-end">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 items-end">
                   <DateInput
                     label="From date"
                     required
@@ -952,9 +986,6 @@ export function WardenAnalyticsPage() {
                     value={messToDate}
                     onChange={setMessToDate}
                   />
-                  <Button loading={loadingMess} onClick={() => void fetchMess(messFromDate, messToDate)}>
-                    Apply Range
-                  </Button>
                 </div>
 
                 <p className="text-xs text-[var(--text-secondary)]">
@@ -1058,7 +1089,7 @@ export function WardenAnalyticsPage() {
                   </Button>
                 </div>
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 items-end">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 items-end">
                   <DateInput
                     label="From date"
                     value={leaveFromDate}
@@ -1069,9 +1100,6 @@ export function WardenAnalyticsPage() {
                     value={leaveToDate}
                     onChange={setLeaveToDate}
                   />
-                  <Button loading={loadingLeave} onClick={() => void fetchLeaves(leaveFromDate, leaveToDate)}>
-                    Apply Filter
-                  </Button>
                 </div>
 
                 {leaveFilterError && <AlertBanner variant="danger" message={leaveFilterError} />}
@@ -1194,7 +1222,7 @@ export function WardenAnalyticsPage() {
                       Complaint Analytics Report
                     </h4>
                     <p className="text-xs text-[var(--text-secondary)]">
-                      Status, priority, category, resolution rate, SLA compliance, and mean resolution time.
+                      Status, priority, category, resolution rate, and average resolution time.
                     </p>
                     <p className="text-xs text-[var(--text-secondary)]">
                       Active range:{" "}
