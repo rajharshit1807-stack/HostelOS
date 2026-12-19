@@ -123,7 +123,11 @@ export async function apiFetch(path, options = {}) {
   - `POST /api/wardens` *(CSRF)* — `{ name, password }`
 
 ### Complaints
-- `POST /api/complaints` *(Student + CSRF)* — `{ category, issue, description, safetyHazard? }`. If `safetyHazard` or `P1`, display `complaint.safetyInstructions`.
+- `POST /api/complaints` *(Student + CSRF)* — `{ category, issue, description }`. Sending `safetyHazard` or `priority` is rejected with `400` so students cannot influence urgency. Backend rules automatically assign `P1`–`P4` and set `safetyHazard: true` for predefined emergencies (`Short circuit`, `Exposed live wire`, `Severe flooding`).
+  - Supported `Furniture` issues: `Broken bed`, `Unsafe or unstable bed`, `Collapsed bed`, `Broken room door`, `Faulty door lock` (`P2`), `Damaged mattress`, `Broken study table`, `Broken chair`, `Damaged door handle`, `Broken cupboard or wardrobe`, `Damaged cupboard lock`, `Termite infestation in furniture` (`P3`), `Broken drawer`, `Jammed drawer`, `Loose drawer handle`, `Damaged shelves`, `Broken cupboard hinges` (`P4`).
+  - Supported `Cleaning` issues: `Dirty bathroom`, `Unpleasant odour`, `Pest or insect infestation` (`P3`), `Routine room cleaning`, `Unclean common area`, `Overflowing dustbin`, `Garbage not collected` (`P4`). (`Hazardous waste` has been removed and returns HTTP `400` on new submissions while keeping historical CSV records readable.)
+  - Unrecognized/custom issues (such as `Other furniture issue` / `Other cleaning issue`) receive provisional `P3` and `needsWardenReview: true`; Wardens can promote genuine emergencies to `P1` via `PATCH /api/complaints/:id/priority`.
+  - If `safetyHazard` or `P1` (automatic or Warden-confirmed), `complaint.safetyInstructions` contains role-specific guidance (`Student` vs `Warden` view).
 - `GET /api/complaints?category=&priority=&status=&deadlineState=` *(Student: own; Warden: all filtered)*.
 - `GET /api/complaints/prioritized` *(Warden)* -> `{ pending, inProgress }`.
 - `GET /api/complaints/:id` & `GET /api/complaints/:id/history` *(Student: own; Warden: any)*.
@@ -135,8 +139,8 @@ export async function apiFetch(path, options = {}) {
 - `GET /api/rooms?onlyAvailable=&block=&roomNumber=&minCapacity=` *(Student sees `RoomAvailabilityView` with no `occupantIds`; Warden sees `occupantIds`)*.
 - `GET /api/rooms/my` *(Student)* -> `{ hasRoom, roomDisplay, roomId, allocations, transfers }`.
 - `GET /api/blocks`, `POST /api/blocks`, `PATCH /api/blocks/:id/node`, `PATCH /api/blocks/:id/active` *(Warden)*.
-- `POST /api/rooms`
-- `PATCH /api/rooms/:id` *(Warden + CSRF)* — requires **exactly one** editable field per request (`{ capacity }` OR `{ roomNumber }` OR `{ active }`) to prevent partial multi-field updates (`400` if 0 or >1 fields are sent).
+- `POST /api/rooms` — `{ blockId, roomNumber, capacity }` *(Warden + CSRF)*. `capacity` must be an integer in `1..6` (`1` Single Occupancy through `6` Six Sharing); `0`, negative, fractional, or `> 6` values return `400`.
+- `PATCH /api/rooms/:id` *(Warden + CSRF)* — requires **exactly one** editable field per request (`{ capacity }` in `1..6` and `>= occupiedCount`, OR `{ roomNumber }` OR `{ active }`) to prevent partial multi-field updates (`400` if 0 or >1 fields are sent).
 - `POST /api/allocations` (`{ studentId, roomId }`), `DELETE /api/allocations/:studentId`, `GET /api/allocations/history` *(Warden)*.
 - `GET /api/transfers?status=pending|all` *(Student: own; Warden: pending or all)*, `POST /api/transfers` *(Student + CSRF: `{ toRoomId, reason }`)*, `PATCH /api/transfers/:id/decision` *(Warden + CSRF: `{ approve, note? }`)*.
 

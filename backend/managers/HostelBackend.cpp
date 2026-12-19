@@ -434,7 +434,6 @@ BackendStatus HostelBackend::submitComplaint(const std::string& token,
                                              const std::string& category,
                                              const std::string& issue,
                                              const std::string& description,
-                                             bool isSafetyHazard,
                                              std::string& outComplaintId,
                                              std::time_t now) {
     std::lock_guard<std::recursive_mutex> lock(stateMutex);
@@ -450,7 +449,7 @@ BackendStatus HostelBackend::submitComplaint(const std::string& token,
 
     std::string err;
     if (!complaintMgr.registerComplaint(session.studentId, activeRoomDisp, category, issue,
-                                        description, isSafetyHazard, outComplaintId, err, now)) {
+                                        description, outComplaintId, err, now)) {
         return {false, classifyErrorStatus(err), err};
     }
     return {true, 201, "Complaint registered."};

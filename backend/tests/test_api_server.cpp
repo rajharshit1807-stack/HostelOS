@@ -349,6 +349,26 @@ int main() {
             rm1 = mkRoom("101", 2);
             rm2 = mkRoom("102", 2);
             rmSingle = mkRoom("103", 1); // Only 1 bed -> concurrency test target!
+            // Capacity 1..6 valid; 0, negative, >6, and fractional values rejected (HTTP 400)
+            std::string rmSix = mkRoom("104", 6);
+            assert(sendHttpRequest(port1, "POST", "/api/rooms",
+                                   "{\"blockId\":\"" + blkId + "\",\"roomNumber\":\"105\",\"capacity\":0}",
+                                   wrdCookie, wrdCsrf, wrdCsrf).statusCode == 400);
+            assert(sendHttpRequest(port1, "POST", "/api/rooms",
+                                   "{\"blockId\":\"" + blkId + "\",\"roomNumber\":\"105\",\"capacity\":-1}",
+                                   wrdCookie, wrdCsrf, wrdCsrf).statusCode == 400);
+            assert(sendHttpRequest(port1, "POST", "/api/rooms",
+                                   "{\"blockId\":\"" + blkId + "\",\"roomNumber\":\"105\",\"capacity\":7}",
+                                   wrdCookie, wrdCsrf, wrdCsrf).statusCode == 400);
+            assert(sendHttpRequest(port1, "POST", "/api/rooms",
+                                   "{\"blockId\":\"" + blkId + "\",\"roomNumber\":\"105\",\"capacity\":2.5}",
+                                   wrdCookie, wrdCsrf, wrdCsrf).statusCode == 400);
+            assert(sendHttpRequest(port1, "PATCH", "/api/rooms/" + rmSix,
+                                   "{\"capacity\":7}", wrdCookie, wrdCsrf, wrdCsrf).statusCode == 400);
+            assert(sendHttpRequest(port1, "PATCH", "/api/rooms/" + rmSix,
+                                   "{\"capacity\":2.5}", wrdCookie, wrdCsrf, wrdCsrf).statusCode == 400);
+            assert(sendHttpRequest(port1, "PATCH", "/api/rooms/" + rmSix,
+                                   "{\"capacity\":4}", wrdCookie, wrdCsrf, wrdCsrf).statusCode == 200);
 
             // Approve s1 paired with rm1
             assert(sendHttpRequest(port1, "PATCH", "/api/students/" + s1 + "/approval",
@@ -429,16 +449,30 @@ int main() {
                                    "{\"category\":\"Electrical\",\"issue\":\"Faulty tubelight\",\"description\":\"Dark\"}",
                                    s2Cookie, s2Csrf, s2Csrf).statusCode == 403);
 
-            // s1 files safety hazard complaint
+            // Removed 'Hazardous waste' predefined issue rejected directly with HTTP 400
+            assert(sendHttpRequest(port1, "POST", "/api/complaints",
+                                   "{\"category\":\"Cleaning\",\"issue\":\"Hazardous waste\",\"description\":\"Broken glass\"}",
+                                   s1Cookie, s1Csrf, s1Csrf).statusCode == 400);
+
+            // Direct attempts to inject manual safetyHazard or priority by Student rejected with HTTP 400
+            assert(sendHttpRequest(port1, "POST", "/api/complaints",
+                                   "{\"category\":\"Cleaning\",\"issue\":\"Routine room cleaning\",\"description\":\"Sweep\",\"safetyHazard\":true}",
+                                   s1Cookie, s1Csrf, s1Csrf).statusCode == 400);
+            assert(sendHttpRequest(port1, "POST", "/api/complaints",
+                                   "{\"category\":\"Electrical\",\"issue\":\"Faulty tubelight\",\"description\":\"Flickers\",\"priority\":\"P1\"}",
+                                   s1Cookie, s1Csrf, s1Csrf).statusCode == 400);
+
+            // s1 files Short circuit WITHOUT manual safetyHazard -> automatically P1 + safetyHazard=true + Student instructions
             HttpResponseData cRes = sendHttpRequest(
                 port1, "POST", "/api/complaints",
-                "{\"category\":\"Electrical\",\"issue\":\"Short circuit\",\"description\":\"Sparks\",\"safetyHazard\":true}",
+                "{\"category\":\"Electrical\",\"issue\":\"Short circuit\",\"description\":\"Sparks\"}",
                 s1Cookie, s1Csrf, s1Csrf);
             assert(cRes.statusCode == 201);
             auto cj = parseJsonAssert(cRes.body);
             cmp1 = std::string(cj["complaintId"].s());
             assert(std::string(cj["complaint"]["priority"].s()) == "P1");
             assert(cj["complaint"]["safetyHazard"].b());
+            assert(std::string(cj["complaint"]["safetyInstructions"].s()).find("contact your hostel warden") != std::string::npos);
 
             // Allocate s2 to rm2 -> s2 still CANNOT view s1's complaint!
             assert(sendHttpRequest(port1, "POST", "/api/allocations",
@@ -446,8 +480,38 @@ int main() {
                                    wrdCookie, wrdCsrf, wrdCsrf).statusCode == 201);
             assert(sendHttpRequest(port1, "GET", "/api/complaints/" + cmp1, "", s2Cookie).statusCode == 403);
 
-            // Warden prioritizes, updates status, undoes, then resolves
-            assert(sendHttpRequest(port1, "GET", "/api/complaints/prioritized", "", wrdCookie).statusCode == 200);
+            // Custom complaint submitted -> provisional P3 + needsWardenReview; Warden upgrades to P1 emergency -> safetyInstructions preserved
+            HttpResponseData customRes = sendHttpRequest(
+                port1, "POST", "/api/complaints",
+                "{\"category\":\"Furniture\",\"issue\":\"Other furniture issue\",\"description\":\"Metal bunk bed sparking near switchboard\"}",
+                s2Cookie, s2Csrf, s2Csrf);
+            assert(customRes.statusCode == 201);
+            auto custJ = parseJsonAssert(customRes.body);
+            std::string cmpCust = std::string(custJ["complaintId"].s());
+            assert(std::string(custJ["complaint"]["priority"].s()) == "P3");
+            assert(custJ["complaint"]["needsWardenReview"].b());
+            assert(!custJ["complaint"]["safetyHazard"].b());
+            assert(sendHttpRequest(port1, "PATCH", "/api/complaints/" + cmpCust + "/priority",
+                                   "{\"priority\":\"P1\",\"reason\":\"Warden confirmed electrical hazard near bed\"}",
+                                   wrdCookie, wrdCsrf, wrdCsrf).statusCode == 200);
+            HttpResponseData s2CustAfter = sendHttpRequest(port1, "GET", "/api/complaints/" + cmpCust, "", s2Cookie);
+            assert(s2CustAfter.statusCode == 200);
+            auto s2CustJ = parseJsonAssert(s2CustAfter.body);
+            assert(std::string(s2CustJ["complaint"]["priority"].s()) == "P1");
+            assert(std::string(s2CustJ["complaint"]["safetyInstructions"].s()).find("contact your hostel warden") != std::string::npos);
+
+            // Resolve cmpCust cleanly so final complaint count matches
+            assert(sendHttpRequest(port1, "PATCH", "/api/complaints/" + cmpCust + "/status",
+                                   "{\"status\":\"In Progress\"}", wrdCookie, wrdCsrf, wrdCsrf).statusCode == 200);
+            assert(sendHttpRequest(port1, "PATCH", "/api/complaints/" + cmpCust + "/status",
+                                   "{\"status\":\"Resolved\",\"resolutionNotes\":\"Insulated switchboard away from bunk\"}",
+                                   wrdCookie, wrdCsrf, wrdCsrf).statusCode == 200);
+
+            // Warden prioritizes and views complaint -> receives Warden-targeted safety instructions
+            HttpResponseData wPrio = sendHttpRequest(port1, "GET", "/api/complaints/prioritized", "", wrdCookie);
+            assert(wPrio.statusCode == 200);
+            assert(wPrio.body.find("Arrange urgent assistance from the appropriate maintenance or campus emergency team") != std::string::npos);
+            assert(wPrio.body.find("contact your hostel warden") == std::string::npos);
             assert(sendHttpRequest(port1, "PATCH", "/api/complaints/" + cmp1 + "/status",
                                    "{\"status\":\"In Progress\"}", wrdCookie, wrdCsrf, wrdCsrf).statusCode == 200);
             assert(sendHttpRequest(port1, "POST", "/api/complaints/undo",
@@ -529,7 +593,7 @@ int main() {
             auto ovRes = sendHttpRequest(port1, "GET", "/api/reports/overview", "", wrdCookie);
             assert(ovRes.statusCode == 200);
             auto ovj = parseJsonAssert(ovRes.body);
-            assert(ovj["overview"]["totalComplaints"].i() == 1);
+            assert(ovj["overview"]["totalComplaints"].i() == 2);
 
             auto expRes = sendHttpRequest(port1, "GET", "/api/reports/export/overview", "", wrdCookie);
             assert(expRes.statusCode == 200);
@@ -644,7 +708,7 @@ int main() {
         std::string wCookie2 = extractCookieValue(login2.setCookies, "hostelos_session");
         auto cmps = sendHttpRequest(port2, "GET", "/api/complaints", "", wCookie2);
         assert(cmps.statusCode == 200);
-        assert(parseJsonAssert(cmps.body)["complaints"].size() == 1);
+        assert(parseJsonAssert(cmps.body)["complaints"].size() == 2);
 
         restarted.stop();
     }

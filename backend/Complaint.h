@@ -85,22 +85,48 @@ private:
                                            bool& isHazardFlag,
                                            bool& flaggedForReview) const {
         static const PriorityRule rules[] = {
+            // Electrical
             {"Electrical", "Short circuit", "P1", true},
             {"Electrical", "Exposed live wire", "P1", true},
             {"Electrical", "Short circuit/exposed live wire", "P1", true},
             {"Electrical", "Complete room power failure", "P2", false},
             {"Electrical", "Faulty tubelight", "P3", false},
+
+            // Plumbing
             {"Plumbing",   "Severe flooding", "P1", true},
             {"Plumbing",   "Water supply unavailable", "P2", false},
             {"Plumbing",   "Overflowing toilet", "P2", false},
             {"Plumbing",   "Water supply unavailable/overflowing toilet", "P2", false},
             {"Plumbing",   "Leaking tap", "P3", false},
+
+            // Furniture
+            {"Furniture",  "Broken bed", "P2", false},
+            {"Furniture",  "Unsafe or unstable bed", "P2", false},
             {"Furniture",  "Unsafe bed", "P2", false},
             {"Furniture",  "Collapsed bed", "P2", false},
             {"Furniture",  "Unsafe/collapsed bed", "P2", false},
+            {"Furniture",  "Broken room door", "P2", false},
+            {"Furniture",  "Faulty door lock", "P2", false},
+            {"Furniture",  "Damaged mattress", "P3", false},
             {"Furniture",  "Broken study table", "P3", false},
+            {"Furniture",  "Broken chair", "P3", false},
+            {"Furniture",  "Damaged door handle", "P3", false},
+            {"Furniture",  "Broken cupboard or wardrobe", "P3", false},
+            {"Furniture",  "Damaged cupboard lock", "P3", false},
+            {"Furniture",  "Termite infestation in furniture", "P3", false},
+            {"Furniture",  "Broken drawer", "P4", false},
+            {"Furniture",  "Jammed drawer", "P4", false},
             {"Furniture",  "Loose drawer handle", "P4", false},
-            {"Cleaning",   "Hazardous waste", "P1", true},
+            {"Furniture",  "Damaged shelves", "P4", false},
+            {"Furniture",  "Broken cupboard hinges", "P4", false},
+
+            // Cleaning (hostel sanitation & hygiene)
+            {"Cleaning",   "Dirty bathroom", "P3", false},
+            {"Cleaning",   "Unpleasant odour", "P3", false},
+            {"Cleaning",   "Pest or insect infestation", "P3", false},
+            {"Cleaning",   "Unclean common area", "P4", false},
+            {"Cleaning",   "Overflowing dustbin", "P4", false},
+            {"Cleaning",   "Garbage not collected", "P4", false},
             {"Cleaning",   "Routine room cleaning", "P4", false}
         };
 
@@ -112,20 +138,13 @@ private:
         for (const PriorityRule& rule : rules) {
             if (normalizeText(rule.category) == normCat &&
                 normalizeText(rule.issue) == normIssue) {
-                // Recognised immediate safety hazards are always treated as safety hazards
+                // Emergency safety hazard status is determined strictly by backend rules
                 if (rule.isHazardRule) {
                     isHazardFlag = true;
-                }
-                if (isHazardFlag) {
                     return "P1";
                 }
                 return std::string(rule.priority);
             }
-        }
-
-        // Immediate safety hazards always receive P1 per PRD CMP-02
-        if (isHazardFlag) {
-            return "P1";
         }
 
         // Unknown/other issues inside a valid category get provisional P3 and warden review flag
@@ -134,6 +153,10 @@ private:
     }
 
 public:
+    static bool isRemovedIssue(const std::string& issueText) {
+        return normalizeText(issueText) == "hazardous waste";
+    }
+
     // Validation helpers
     static bool isValidCategory(const std::string& category) {
         return category == "Electrical" ||
@@ -237,11 +260,10 @@ public:
               const std::string& category,
               const std::string& issue,
               const std::string& description,
-              bool isSafetyHazard = false,
               std::time_t submittedAt = std::time(nullptr)) {
         if (isBlank(complaintId) || isBlank(studentId) || isBlank(roomNumber) ||
             isBlank(issue) || isBlank(description) || !isValidCategory(category) ||
-            submittedAt <= 0) {
+            isRemovedIssue(issue) || submittedAt <= 0) {
             std::cout << "Error: Complaint rejected. IDs, room, valid category "
                       << "(Electrical/Plumbing/Furniture/Cleaning), issue type, description, "
                       << "and valid submission timestamp are required.\n";
@@ -272,7 +294,7 @@ public:
         this->category = category;
         this->issue = issue;
         this->description = description;
-        this->safetyHazard = isSafetyHazard;
+        this->safetyHazard = false;
         this->needsWardenReview = false;
         this->priority = determinePriorityFromRules(
             category, issue, this->safetyHazard, this->needsWardenReview);
@@ -566,7 +588,7 @@ public:
             std::cout << "Priority Override: " << priorityChangeReason << "\n";
         }
         if (safetyHazard || priority == "P1") {
-            std::cout << "[Safety Notice] Immediate safety hazard! Contact the hostel warden or campus emergency desk immediately.\n";
+            std::cout << "[Safety Notice] Immediate safety risk detected. Stay away from the affected area and contact your hostel warden or campus emergency services immediately.\n";
         }
     }
 };

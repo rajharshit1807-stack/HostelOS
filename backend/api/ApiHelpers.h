@@ -119,7 +119,9 @@ bool parseQueryTimestamp(const crow::query_string& params,
 // Structured DTO -> Crow JSON serializers (strictly excluding secrets/password hashes)
 crow::json::wvalue userToJson(const PublicUserView& user);
 crow::json::wvalue studentToJson(const StudentProfile& profile);
-crow::json::wvalue complaintToJson(const Complaint& c, std::time_t now);
+crow::json::wvalue complaintToJson(const Complaint& c,
+                                   std::time_t now,
+                                   const std::string& viewerRole = "Student");
 crow::json::wvalue complaintEventToJson(const ComplaintEvent& ev);
 crow::json::wvalue blockToJson(const HostelBlock& b);
 crow::json::wvalue roomAvailabilityToJson(const RoomAvailabilityView& r);

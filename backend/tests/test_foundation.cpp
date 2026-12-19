@@ -31,65 +31,87 @@ int main() {
     // 2. Complaint required fields, category, and submission timestamp validation
     const std::time_t t0 = 1765800000;
 
-    Complaint cMissingId("", "STU-101", "B-204", "Electrical", "Faulty tubelight", "Tube light flickers", false, t0);
+    Complaint cMissingId("", "STU-101", "B-204", "Electrical", "Faulty tubelight", "Tube light flickers", t0);
     assert(!cMissingId.isValid());
 
-    Complaint cMissingDesc("CMP-1000", "STU-101", "B-204", "Electrical", "Faulty tubelight", "   ", false, t0);
+    Complaint cMissingDesc("CMP-1000", "STU-101", "B-204", "Electrical", "Faulty tubelight", "   ", t0);
     assert(!cMissingDesc.isValid());
 
-    Complaint cMissingIssue("CMP-1000", "STU-101", "B-204", "Electrical", "", "Tube light flickers", false, t0);
+    Complaint cMissingIssue("CMP-1000", "STU-101", "B-204", "Electrical", "", "Tube light flickers", t0);
     assert(!cMissingIssue.isValid());
 
-    Complaint cBadCat("CMP-1000", "STU-101", "B-204", "Internet", "WiFi down", "No connection", false, t0);
+    Complaint cBadCat("CMP-1000", "STU-101", "B-204", "Internet", "WiFi down", "No connection", t0);
     assert(!cBadCat.isValid());
 
-    Complaint cBadTimestampZero("CMP-1000", "STU-101", "B-204", "Electrical", "Faulty tubelight", "Flickers", false, 0);
+    Complaint cBadTimestampZero("CMP-1000", "STU-101", "B-204", "Electrical", "Faulty tubelight", "Flickers", 0);
     assert(!cBadTimestampZero.isValid());
 
-    Complaint cBadTimestampNeg("CMP-1000", "STU-101", "B-204", "Electrical", "Faulty tubelight", "Flickers", false, -100);
+    Complaint cBadTimestampNeg("CMP-1000", "STU-101", "B-204", "Electrical", "Faulty tubelight", "Flickers", -100);
     assert(!cBadTimestampNeg.isValid());
 
-    // 3. Rule-based priority assignment including split individual issue names
-    Complaint e1a("CMP-1001", "STU-101", "B-204", "Electrical", "Short circuit", "Sparks in socket", false, t0);
-    Complaint e1b("CMP-1002", "STU-101", "B-204", "Electrical", "Exposed live wire", "Bare wire near bed", false, t0);
-    Complaint e2("CMP-1003", "STU-101", "B-204", "Electrical", "Complete room power failure", "No electricity", false, t0);
-    Complaint e3("CMP-1004", "STU-101", "B-204", "Electrical", "Faulty tubelight", "Tubelight dead", false, t0);
-    assert(e1a.isValid() && e1a.getPriority() == "P1" && !e1a.getNeedsWardenReview());
-    assert(e1b.isValid() && e1b.getPriority() == "P1" && !e1b.getNeedsWardenReview());
-    assert(e2.isValid() && e2.getPriority() == "P2");
-    assert(e3.isValid() && e3.getPriority() == "P3");
+    // 3. Rule-based priority & automatic safety hazard assignment
+    Complaint e1a("CMP-1001", "STU-101", "B-204", "Electrical", "Short circuit", "Sparks in socket", t0);
+    Complaint e1b("CMP-1002", "STU-101", "B-204", "Electrical", "Exposed live wire", "Bare wire near bed", t0);
+    Complaint e2("CMP-1003", "STU-101", "B-204", "Electrical", "Complete room power failure", "No electricity", t0);
+    Complaint e3("CMP-1004", "STU-101", "B-204", "Electrical", "Faulty tubelight", "Tubelight dead", t0);
+    assert(e1a.isValid() && e1a.getPriority() == "P1" && e1a.isSafetyHazard() && !e1a.getNeedsWardenReview());
+    assert(e1b.isValid() && e1b.getPriority() == "P1" && e1b.isSafetyHazard() && !e1b.getNeedsWardenReview());
+    assert(e2.isValid() && e2.getPriority() == "P2" && !e2.isSafetyHazard());
+    assert(e3.isValid() && e3.getPriority() == "P3" && !e3.isSafetyHazard());
 
-    Complaint p1("CMP-1005", "STU-101", "B-204", "Plumbing", "Severe flooding", "Water entering room", false, t0);
-    Complaint p2a("CMP-1006", "STU-101", "B-204", "Plumbing", "Water supply unavailable", "No water in taps", false, t0);
-    Complaint p2b("CMP-1007", "STU-101", "B-204", "Plumbing", "Overflowing toilet", "Toilet overflowing", false, t0);
-    Complaint p3("CMP-1008", "STU-101", "B-204", "Plumbing", "Leaking tap", "Washbasin tap drips", false, t0);
-    assert(p1.getPriority() == "P1");
+    Complaint p1("CMP-1005", "STU-101", "B-204", "Plumbing", "Severe flooding", "Water entering room", t0);
+    Complaint p2a("CMP-1006", "STU-101", "B-204", "Plumbing", "Water supply unavailable", "No water in taps", t0);
+    Complaint p2b("CMP-1007", "STU-101", "B-204", "Plumbing", "Overflowing toilet", "Toilet overflowing", t0);
+    Complaint p3("CMP-1008", "STU-101", "B-204", "Plumbing", "Leaking tap", "Washbasin tap drips", t0);
+    assert(p1.getPriority() == "P1" && p1.isSafetyHazard());
     assert(p2a.getPriority() == "P2" && !p2a.getNeedsWardenReview());
     assert(p2b.getPriority() == "P2" && !p2b.getNeedsWardenReview());
     assert(p3.getPriority() == "P3");
 
-    Complaint f2a("CMP-1009", "STU-101", "B-204", "Furniture", "Unsafe bed", "Bed frame loose", false, t0);
-    Complaint f2b("CMP-1010", "STU-101", "B-204", "Furniture", "Collapsed bed", "Bed slat collapsed", false, t0);
-    Complaint f1Haz("CMP-1011", "STU-101", "B-204", "Furniture", "Unsafe bed", "Top bunk tilting dangerously", true, t0);
-    Complaint f3("CMP-1012", "STU-101", "B-204", "Furniture", "Broken study table", "Table leg broken", false, t0);
-    Complaint f4("CMP-1013", "STU-101", "B-204", "Furniture", "Loose drawer handle", "Handle screw loose", false, t0);
-    assert(f2a.getPriority() == "P2" && !f2a.getNeedsWardenReview());
-    assert(f2b.getPriority() == "P2" && !f2b.getNeedsWardenReview());
-    assert(f1Haz.getPriority() == "P1" && f1Haz.isSafetyHazard());
-    assert(f3.getPriority() == "P3");
-    assert(f4.getPriority() == "P4");
+    Complaint f2a("CMP-1009", "STU-101", "B-204", "Furniture", "Broken bed", "Bed frame broken", t0);
+    Complaint f2b("CMP-1010", "STU-101", "B-204", "Furniture", "Unsafe or unstable bed", "Top bunk wobbling", t0);
+    Complaint f2c("CMP-1011", "STU-101", "B-204", "Furniture", "Collapsed bed", "Bed slat collapsed", t0);
+    Complaint f2d("CMP-1012", "STU-101", "B-204", "Furniture", "Broken room door", "Door off hinges", t0);
+    Complaint f2e("CMP-1013", "STU-101", "B-204", "Furniture", "Faulty door lock", "Lock jammed open", t0);
+    Complaint f3a("CMP-1015", "STU-101", "B-204", "Furniture", "Damaged mattress", "Torn springs", t0);
+    Complaint f3b("CMP-1016", "STU-101", "B-204", "Furniture", "Broken study table", "Table leg broken", t0);
+    Complaint f3c("CMP-1017", "STU-101", "B-204", "Furniture", "Broken chair", "Backrest snapped", t0);
+    Complaint f3d("CMP-1018", "STU-101", "B-204", "Furniture", "Damaged door handle", "Handle loose", t0);
+    Complaint f3e("CMP-1019", "STU-101", "B-204", "Furniture", "Broken cupboard or wardrobe", "Door panel split", t0);
+    Complaint f3f("CMP-1020", "STU-101", "B-204", "Furniture", "Damaged cupboard lock", "Key won't turn", t0);
+    Complaint f3g("CMP-1021", "STU-101", "B-204", "Furniture", "Termite infestation in furniture", "Termites inside wardrobe", t0);
+    Complaint f4a("CMP-1022", "STU-101", "B-204", "Furniture", "Broken drawer", "Drawer base cracked", t0);
+    Complaint f4b("CMP-1023", "STU-101", "B-204", "Furniture", "Jammed drawer", "Drawer stuck", t0);
+    Complaint f4c("CMP-1024", "STU-101", "B-204", "Furniture", "Loose drawer handle", "Handle screw loose", t0);
+    Complaint f4d("CMP-1025", "STU-101", "B-204", "Furniture", "Damaged shelves", "Shelf sagging", t0);
+    Complaint f4e("CMP-1026", "STU-101", "B-204", "Furniture", "Broken cupboard hinges", "Lower hinge detached", t0);
+    Complaint fOther("CMP-1027", "STU-101", "B-204", "Furniture", "Other furniture issue", "Curtain rod loose", t0);
+    assert(f2a.getPriority() == "P2" && f2b.getPriority() == "P2" && f2c.getPriority() == "P2");
+    assert(f2d.getPriority() == "P2" && f2e.getPriority() == "P2");
+    assert(f3a.getPriority() == "P3" && f3b.getPriority() == "P3" && f3c.getPriority() == "P3");
+    assert(f3d.getPriority() == "P3" && f3e.getPriority() == "P3" && f3f.getPriority() == "P3" && f3g.getPriority() == "P3");
+    assert(f4a.getPriority() == "P4" && f4b.getPriority() == "P4" && f4c.getPriority() == "P4" && f4d.getPriority() == "P4" && f4e.getPriority() == "P4");
+    assert(fOther.getPriority() == "P3" && fOther.getNeedsWardenReview());
 
-    Complaint cl1("CMP-1014", "STU-101", "B-204", "Cleaning", "Hazardous waste", "Broken glass spill", false, t0);
-    Complaint cl4("CMP-1015", "STU-101", "B-204", "Cleaning", "Routine room cleaning", "Sweeping needed", false, t0);
-    assert(cl1.getPriority() == "P1");
-    assert(cl4.getPriority() == "P4");
+    // Removed Hazardous waste issue must be rejected for new complaints
+    Complaint clRemoved("CMP-1028", "STU-101", "B-204", "Cleaning", "Hazardous waste", "Removed category option", t0);
+    assert(!clRemoved.isValid());
 
-    // Unknown issue -> provisional P3 + warden review flag; unknown + safety hazard -> P1
-    Complaint unk("CMP-1016", "STU-101", "B-204", "Electrical", "Other", "Buzzing from switchboard", false, t0);
-    assert(unk.isValid() && unk.getPriority() == "P3" && unk.getNeedsWardenReview());
+    Complaint cl3a("CMP-1029", "STU-101", "B-204", "Cleaning", "Dirty bathroom", "Washroom needs deep clean", t0);
+    Complaint cl3b("CMP-1030", "STU-101", "B-204", "Cleaning", "Unpleasant odour", "Drain smell in room", t0);
+    Complaint cl3c("CMP-1031", "STU-101", "B-204", "Cleaning", "Pest or insect infestation", "Ants near windowsill", t0);
+    Complaint cl4a("CMP-1032", "STU-101", "B-204", "Cleaning", "Unclean common area", "Corridor dusty", t0);
+    Complaint cl4b("CMP-1033", "STU-101", "B-204", "Cleaning", "Overflowing dustbin", "Corridor bin full", t0);
+    Complaint cl4c("CMP-1034", "STU-101", "B-204", "Cleaning", "Garbage not collected", "Morning collection missed", t0);
+    Complaint cl4("CMP-1035", "STU-101", "B-204", "Cleaning", "Routine room cleaning", "Sweeping needed", t0);
+    Complaint clOther("CMP-1036", "STU-101", "B-204", "Cleaning", "Other cleaning issue", "Window sill stain", t0);
+    assert(cl3a.getPriority() == "P3" && cl3b.getPriority() == "P3" && cl3c.getPriority() == "P3");
+    assert(cl4a.getPriority() == "P4" && cl4b.getPriority() == "P4" && cl4c.getPriority() == "P4" && cl4.getPriority() == "P4");
+    assert(clOther.getPriority() == "P3" && clOther.getNeedsWardenReview());
 
-    Complaint unkHaz("CMP-1017", "STU-101", "B-204", "Plumbing", "Other", "Hot water pipe bursting", true, t0);
-    assert(unkHaz.isValid() && unkHaz.getPriority() == "P1");
+    // Unknown issue -> provisional P3 + warden review flag; Warden can elevate genuine emergency to P1
+    Complaint unk("CMP-1016", "STU-101", "B-204", "Electrical", "Other", "Buzzing from switchboard", t0);
+    assert(unk.isValid() && unk.getPriority() == "P3" && unk.getNeedsWardenReview() && !unk.isSafetyHazard());
 
     // 4. Deadline & warning/escalation calculations (P1=1h, P2=4h, P3=24h, P4=24h)
     assert(e1a.getDeadlineAt() - t0 == 3600);
@@ -110,10 +132,10 @@ int main() {
     assert(cl4.getDeadlineAt() - t0 == 24 * 3600);
     assert(cl4.getWarningAt() - t0 == 18 * 3600);
 
-    // 5. Priority override guards: safety hazards stay P1, explicit reason required, valid timestamps
-    assert(!f1Haz.setPriority("P2", "Trying to downgrade hazard", t0 + 100));
-    assert(f1Haz.getPriority() == "P1");
-    assert(f1Haz.setPriority("P1", "Confirmed immediate hazard", t0 + 100));
+    // 5. Priority override guards: rule safety hazards stay P1, explicit reason required, valid timestamps
+    assert(!p1.setPriority("P2", "Trying to downgrade hazard", t0 + 100));
+    assert(p1.getPriority() == "P1");
+    assert(p1.setPriority("P1", "Confirmed immediate hazard", t0 + 100));
 
     // Timestamp earlier than creation or last update must be rejected
     assert(!unk.setPriority("P2", "Before creation", t0 - 1));

@@ -48,3 +48,13 @@ backend/tests/manual_demo_data/
 backend/third_party/crow/crow_all.h
 backend/third_party/crow/crow_all.h.sha256
 backend/third_party/crow/LICENSE
+
+# Frontend dependencies, build output, and local env files (package-lock.json preserved)
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+frontend/*.tsbuildinfo
+.env
+.env.*
+frontend/.env
+frontend/.env.*

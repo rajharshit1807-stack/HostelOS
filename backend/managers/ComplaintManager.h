@@ -71,7 +71,6 @@ public:
                            const std::string& category,
                            const std::string& issue,
                            const std::string& description,
-                           bool isSafetyHazard,
                            std::string& outComplaintId,
                            std::string& errorMessage,
                            std::time_t submittedAt = std::time(nullptr));

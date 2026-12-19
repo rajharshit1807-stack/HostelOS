@@ -140,7 +140,6 @@ public:
                                   const std::string& category,
                                   const std::string& issue,
                                   const std::string& description,
-                                  bool isSafetyHazard,
                                   std::string& outComplaintId,
                                   std::time_t now = std::time(nullptr));
 

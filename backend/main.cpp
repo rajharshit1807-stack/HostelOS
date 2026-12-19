@@ -178,10 +178,38 @@ bool selectCategoryAndIssue(string& outCategory, string& outIssue, bool& reached
         issues = {"Severe flooding", "Water supply unavailable", "Overflowing toilet", "Leaking tap", "Other"};
     } else if (catChoice == 3) {
         outCategory = "Furniture";
-        issues = {"Unsafe bed", "Collapsed bed", "Broken study table", "Loose drawer handle", "Other"};
+        issues = {
+            "Broken bed",
+            "Unsafe or unstable bed",
+            "Collapsed bed",
+            "Damaged mattress",
+            "Broken study table",
+            "Broken chair",
+            "Broken room door",
+            "Damaged door handle",
+            "Faulty door lock",
+            "Broken cupboard or wardrobe",
+            "Damaged cupboard lock",
+            "Broken drawer",
+            "Jammed drawer",
+            "Loose drawer handle",
+            "Damaged shelves",
+            "Broken cupboard hinges",
+            "Termite infestation in furniture",
+            "Other"
+        };
     } else {
         outCategory = "Cleaning";
-        issues = {"Hazardous waste", "Routine room cleaning", "Other"};
+        issues = {
+            "Dirty bathroom",
+            "Unpleasant odour",
+            "Pest or insect infestation",
+            "Unclean common area",
+            "Overflowing dustbin",
+            "Garbage not collected",
+            "Routine room cleaning",
+            "Other"
+        };
     }
 
     cout << "\nSelect Specific Issue:\n";
@@ -195,7 +223,7 @@ bool selectCategoryAndIssue(string& outCategory, string& outIssue, bool& reached
     }
 
     if (issues[static_cast<size_t>(issueChoice - 1)] == "Other") {
-        cout << "Enter specific issue title (provisional P3 unless safety hazard): ";
+        cout << "Enter specific issue title (provisional P3 for warden review): ";
         string customIssue;
         if (!readLineSafe(customIssue, reachedEof) || customIssue.empty()) {
             return false;
@@ -440,7 +468,7 @@ void runStudentPortal(HostelBackend& backend, AuthSession& session, bool& reache
             runProfileMenu(backend, session.token, reachedEof);
             if (reachedEof) return;
         } else if (ch == 2) {
-            string cat, issue, desc, hazIn, cmpId;
+            string cat, issue, desc, cmpId;
             if (!selectCategoryAndIssue(cat, issue, reachedEof)) {
                 if (reachedEof) return;
                 cout << "Cancelled / invalid category or issue.\n";
@@ -448,10 +476,7 @@ void runStudentPortal(HostelBackend& backend, AuthSession& session, bool& reache
             }
             cout << "Enter complaint description: ";
             if (!readLineSafe(desc, reachedEof)) return;
-            cout << "Is this an immediate safety hazard? (y/n): ";
-            if (!readLineSafe(hazIn, reachedEof)) return;
-            bool isHazard = (!hazIn.empty() && (hazIn[0] == 'y' || hazIn[0] == 'Y'));
-            BackendStatus st = backend.submitComplaint(session.token, cat, issue, desc, isHazard, cmpId);
+            BackendStatus st = backend.submitComplaint(session.token, cat, issue, desc, cmpId);
             cout << (st.ok ? ("Complaint registered: " + cmpId + "\n") : ("Failed: " + st.message + "\n"));
         } else if (ch == 3) {
             cout << "Enter Complaint ID (blank to list all yours): ";

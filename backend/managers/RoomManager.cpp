@@ -421,8 +421,8 @@ bool RoomManager::createRoom(const std::string& wardenId,
         errorMessage = "Room number cannot be empty.";
         return false;
     }
-    if (capacity <= 0) {
-        errorMessage = "Room capacity must be a positive integer.";
+    if (capacity < Room::MIN_CAPACITY || capacity > Room::MAX_CAPACITY) {
+        errorMessage = "Room capacity must be an integer between 1 and 6 beds.";
         return false;
     }
     std::string compKey = makeBlockRoomKey(blockId, roomNumber);
@@ -469,8 +469,8 @@ bool RoomManager::updateRoomCapacity(const std::string& wardenId,
         errorMessage = "Room ID '" + roomId + "' not found.";
         return false;
     }
-    if (newCapacity <= 0) {
-        errorMessage = "Capacity must be a positive integer.";
+    if (newCapacity < Room::MIN_CAPACITY || newCapacity > Room::MAX_CAPACITY) {
+        errorMessage = "Room capacity must be an integer between 1 and 6 beds.";
         return false;
     }
     if (newCapacity < rooms[rIdx].getOccupiedCount()) {

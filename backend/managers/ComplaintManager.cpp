@@ -188,7 +188,6 @@ bool ComplaintManager::registerComplaint(const std::string& studentId,
                                          const std::string& category,
                                          const std::string& issue,
                                          const std::string& description,
-                                         bool isSafetyHazard,
                                          std::string& outComplaintId,
                                          std::string& errorMessage,
                                          std::time_t submittedAt) {
@@ -207,6 +206,10 @@ bool ComplaintManager::registerComplaint(const std::string& studentId,
         errorMessage = "Invalid category. Allowed: Electrical, Plumbing, Furniture, Cleaning.";
         return false;
     }
+    if (Complaint::isRemovedIssue(issue)) {
+        errorMessage = "The 'Hazardous waste' complaint option has been removed. Select a supported hostel issue or describe a custom issue.";
+        return false;
+    }
     if (submittedAt <= 0) {
         errorMessage = "Invalid submission timestamp.";
         return false;
@@ -219,7 +222,7 @@ bool ComplaintManager::registerComplaint(const std::string& studentId,
 
     std::string cmpId = generateComplaintId();
     Complaint newComplaint(cmpId, studentId, roomNumber, category, issue,
-                           description, isSafetyHazard, submittedAt);
+                           description, submittedAt);
     if (!newComplaint.isValid()) {
         nextComplaintNum = prevNextCmp;
         errorMessage = "Failed to create valid complaint record.";

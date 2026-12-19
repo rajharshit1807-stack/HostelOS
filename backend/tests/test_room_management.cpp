@@ -61,10 +61,13 @@ int main() {
         assert(mgr.createRoom("WRD-01", blkB, "203", 6, rmB203, err) && rmB203 == "RM-1004");
         assert(mgr.createRoom("WRD-01", blkInactive, "301", 2, rmInact, err) && rmInact == "RM-1005");
 
-        // Duplicate room in same block & non-positive capacity rejected
+        // Duplicate room in same block & out-of-range capacities (<1 or >6) rejected
         std::string dupRm;
         assert(!mgr.createRoom("WRD-01", blkA, "101", 2, dupRm, err));
         assert(!mgr.createRoom("WRD-01", blkA, "102", 0, dupRm, err));
+        assert(!mgr.createRoom("WRD-01", blkA, "102", -2, dupRm, err));
+        assert(!mgr.createRoom("WRD-01", blkA, "102", 7, dupRm, err));
+        assert(!mgr.createRoom("WRD-01", blkA, "102", 25, dupRm, err));
         assert(!mgr.createRoom("WRD-01", "BLK-999", "102", 2, dupRm, err));
 
         // Deactivate Block C and confirm allocation / new room creation in inactive block is blocked
@@ -84,8 +87,10 @@ int main() {
         assert(!mgr.allocateStudent("WRD-01", "STU-101", rmB101, badAlloc, err, t0 + 10)); // Duplicate student alloc
         assert(!mgr.allocateStudent("WRD-01", "STU-102", rmA101, badAlloc, err, t0 + 10)); // Room full!
 
-        // Cannot reduce capacity below occupancy or deactivate occupied room
+        // Cannot reduce capacity below occupancy, set out-of-range (>6 or <=0), or deactivate occupied room
         assert(!mgr.updateRoomCapacity("WRD-01", rmA101, 0, err));
+        assert(!mgr.updateRoomCapacity("WRD-01", rmA101, 7, err));
+        assert(!mgr.updateRoomCapacity("WRD-01", rmA101, 25, err));
         assert(mgr.allocateStudent("WRD-01", "STU-102", rmB101, alloc2, err, t0 + 20)); // RM-1002: 1/2
         assert(mgr.allocateStudent("WRD-01", "STU-104", rmB101, alloc3, err, t0 + 30)); // RM-1002: 2/2 (full)
         assert(!mgr.updateRoomCapacity("WRD-01", rmB101, 1, err)); // Occupancy is 2!
@@ -186,7 +191,7 @@ int main() {
         assert(restarted.getStudentActiveRoomDisplay("STU-101", roomDisp, rId));
         assert(roomDisp == "Block B - 101");
         assert(cmpMgr.registerComplaint("STU-101", roomDisp, "Electrical", "Faulty tubelight",
-                                        "Light flickering", false, cmpId, err, t0 + 200));
+                                        "Light flickering", cmpId, err, t0 + 200));
         assert(cmpId == "CMP-1001");
 
         // Creating a new block/room after restart gets BLK-104 / RM-1006 (no ID collision)
@@ -206,7 +211,7 @@ int main() {
         // while .room_commit_journal remains unresolved!
         std::string blockedCmpId;
         assert(!cmpMgr.registerComplaint("STU-102", roomDisp, "Cleaning", "Routine room cleaning",
-                                         "Dusty floor", false, blockedCmpId, err, t0 + 205));
+                                         "Dusty floor", blockedCmpId, err, t0 + 205));
         assert(err.find("unresolved") != std::string::npos);
 
         // Now RoomManager restarts and recovers .room_commit_journal:
@@ -224,7 +229,7 @@ int main() {
         // Once recovered, ComplaintManager succeeds cleanly and gets CMP-1002
         std::string cmpId2;
         assert(cmpMgr.registerComplaint("STU-102", roomDisp, "Cleaning", "Routine room cleaning",
-                                        "Dusty floor", false, cmpId2, err, t0 + 210));
+                                        "Dusty floor", cmpId2, err, t0 + 210));
         assert(cmpId2 == "CMP-1002");
 
         // Next complaint ID after restart is CMP-1003
@@ -232,7 +237,7 @@ int main() {
         assert(cmpRestarted.initialize(err));
         std::string cmpId3;
         assert(cmpRestarted.registerComplaint("STU-103", "Block A - 101", "Furniture", "Broken study table",
-                                            "Leg cracked", false, cmpId3, err, t0 + 220));
+                                            "Leg cracked", cmpId3, err, t0 + 220));
         assert(cmpId3 == "CMP-1003");
     }
 

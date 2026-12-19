@@ -527,18 +527,21 @@ void HostelApiServer::registerComplaintRoutes() {
         if (!parseJsonBody(req, body, status, err)) {
             return makeErrorResponse(status, "", err);
         }
+        if (body.has("safetyHazard") || body.has("priority")) {
+            return makeErrorResponse(
+                400, "VALIDATION_ERROR",
+                "Students cannot manually set complaint priority or safetyHazard; urgency is determined automatically by backend rules.");
+        }
         std::string category, issue, description;
-        bool safetyHazard = false;
         if (!getRequiredString(body, "category", MAX_SHORT_TEXT_LEN, category, err) ||
             !getRequiredString(body, "issue", MAX_SHORT_TEXT_LEN, issue, err) ||
-            !getRequiredString(body, "description", MAX_LONG_TEXT_LEN, description, err) ||
-            !getOptionalBool(body, "safetyHazard", false, safetyHazard, err)) {
+            !getRequiredString(body, "description", MAX_LONG_TEXT_LEN, description, err)) {
             return makeErrorResponse(400, "VALIDATION_ERROR", err);
         }
 
         std::string complaintId;
         BackendStatus st = backend.submitComplaint(token, category, issue, description,
-                                                   safetyHazard, complaintId, now);
+                                                   complaintId, now);
         if (!st.ok) {
             return makeBackendErrorResponse(st);
         }
@@ -551,7 +554,7 @@ void HostelApiServer::registerComplaintRoutes() {
         resBody["message"] = st.message;
         resBody["complaintId"] = complaintId;
         if (fetchSt.ok) {
-            resBody["complaint"] = complaintToJson(saved, now);
+            resBody["complaint"] = complaintToJson(saved, now, session.role);
         }
         return makeJsonResponse(201, resBody);
     });
@@ -611,7 +614,7 @@ void HostelApiServer::registerComplaintRoutes() {
                     if (dlF == "On Track" && stateStr != "On Track") continue;
                 }
             }
-            arr.push_back(complaintToJson(c, now));
+            arr.push_back(complaintToJson(c, now, session.role));
         }
 
         crow::json::wvalue resBody;
@@ -634,8 +637,8 @@ void HostelApiServer::registerComplaintRoutes() {
             return makeBackendErrorResponse(st);
         }
         crow::json::wvalue::list pArr, iArr;
-        for (const Complaint& c : pending) pArr.push_back(complaintToJson(c, now));
-        for (const Complaint& c : inProg) iArr.push_back(complaintToJson(c, now));
+        for (const Complaint& c : pending) pArr.push_back(complaintToJson(c, now, "Warden"));
+        for (const Complaint& c : inProg) iArr.push_back(complaintToJson(c, now, "Warden"));
 
         crow::json::wvalue resBody;
         resBody["ok"] = true;
@@ -712,7 +715,7 @@ void HostelApiServer::registerComplaintRoutes() {
         }
         crow::json::wvalue resBody;
         resBody["ok"] = true;
-        resBody["complaint"] = complaintToJson(c, now);
+        resBody["complaint"] = complaintToJson(c, now, session.role);
         resBody["history"] = std::move(evArr);
         return makeJsonResponse(200, resBody);
     });

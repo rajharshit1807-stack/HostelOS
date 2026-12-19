@@ -33,35 +33,35 @@ int main() {
 
         // 2. Invalid registrations rejected
         std::string id;
-        assert(!mgr.registerComplaint("STU-101", "B-204", "Internet", "WiFi down", "No signal", false, id, err, t0));
-        assert(!mgr.registerComplaint("STU-101", "B-204", "Electrical", "Faulty tubelight", "   ", false, id, err, t0));
+        assert(!mgr.registerComplaint("STU-101", "B-204", "Internet", "WiFi down", "No signal", id, err, t0));
+        assert(!mgr.registerComplaint("STU-101", "B-204", "Electrical", "Faulty tubelight", "   ", id, err, t0));
         assert(mgr.totalComplaints() == 0);
 
-        // 3. Register complaints with mixed priorities, recognised safety hazard without explicit flag, and unknown issue
+        // 3. Register complaints with mixed priorities, rule-based safety hazard, and unknown issue
         std::string id1, id2, id3, id4, id5;
         // CMP-1001: P4 Routine cleaning (goes to FIFO RoutineQueue)
         assert(mgr.registerComplaint("STU-101", "B-204", "Cleaning", "Routine room cleaning",
-                                     "Dusty floor", false, id1, err, t0));
+                                     "Dusty floor", id1, err, t0));
         assert(id1 == "CMP-1001");
 
         // CMP-1002: P3 Unknown issue (flagged for warden review, goes to PriorityHeap)
         assert(mgr.registerComplaint("STU-102", "A-105", "Electrical", "Other",
-                                     "Buzzing sound near switch", false, id2, err, t0 + 10));
+                                     "Buzzing sound near switch", id2, err, t0 + 10));
         assert(id2 == "CMP-1002");
 
-        // CMP-1003: P1 Recognised safety hazard ("Severe flooding") even with explicit flag = false!
+        // CMP-1003: P1 Recognised safety hazard ("Severe flooding") determined automatically by rules
         assert(mgr.registerComplaint("STU-101", "B-204", "Plumbing", "Severe flooding",
-                                     "Pipe burst in bathroom", false, id3, err, t0 + 20));
+                                     "Pipe burst in bathroom", id3, err, t0 + 20));
         assert(id3 == "CMP-1003");
 
         // CMP-1004: P4 Routine cleaning (second P4 for FIFO check)
         assert(mgr.registerComplaint("STU-102", "A-105", "Furniture", "Loose drawer handle",
-                                     "Handle loose", false, id4, err, t0 + 30));
+                                     "Handle loose", id4, err, t0 + 30));
         assert(id4 == "CMP-1004");
 
         // CMP-1005: P1 Short circuit (later timestamp than CMP-1003 -> equal priority FCFS)
         assert(mgr.registerComplaint("STU-101", "B-204", "Electrical", "Short circuit",
-                                     "Sparks in socket", false, id5, err, t0 + 40));
+                                     "Sparks in socket", id5, err, t0 + 40));
         assert(id5 == "CMP-1005");
 
         assert(mgr.totalComplaints() == 5);
@@ -174,10 +174,13 @@ int main() {
         assert(undoneId == "CMP-1005");
         assert(restarted.pendingHeapCount() == 2); // CMP-1005 restored to PriorityHeap!
 
-        // Next generated complaint ID after restart must be CMP-1006 (no duplicates)
-        std::string id6;
-        assert(restarted.registerComplaint("STU-101", "B-204", "Cleaning", "Hazardous waste",
-                                           "Broken chemical bottle", false, id6, err, t0 + 900));
+        // Next generated complaint ID after restart must be CMP-1006 (no duplicates);
+        // Removed 'Hazardous waste' issue must be rejected for new registrations
+        std::string id6, badRemovedId;
+        assert(!restarted.registerComplaint("STU-101", "B-204", "Cleaning", "Hazardous waste",
+                                            "Chemical bottle", badRemovedId, err, t0 + 890));
+        assert(restarted.registerComplaint("STU-101", "B-204", "Furniture", "Faulty door lock",
+                                           "Door lock jammed", id6, err, t0 + 900));
         assert(id6 == "CMP-1006");
 
         // Verify history and priority override reason preserved across restarts
@@ -193,9 +196,9 @@ int main() {
         // 10. Regression: Priority override + undo conflict across restart
         std::string id7, id8;
         assert(restarted.registerComplaint("STU-101", "B-204", "Electrical", "Faulty tubelight",
-                                           "Flickering tube", false, id7, err, t0 + 910));
+                                           "Flickering tube", id7, err, t0 + 910));
         assert(restarted.registerComplaint("STU-102", "A-105", "Plumbing", "Leaking tap",
-                                           "Tap dripping", false, id8, err, t0 + 920));
+                                           "Tap dripping", id8, err, t0 + 920));
         assert(restarted.updateComplaintStatus("WRD-01", id7, "In Progress", "", err, t0 + 930));
         assert(restarted.updateComplaintStatus("WRD-01", id8, "In Progress", "", err, t0 + 940));
         // Conflicting priority override on CMP-1008 while In Progress invalidates its undo
@@ -232,10 +235,10 @@ int main() {
         ComplaintManager bigMgr(bigIdDir);
         assert(bigMgr.initialize(err));
         std::string a, b, c, d;
-        assert(bigMgr.registerComplaint("STU-101", "B-204", "Electrical", "Faulty tubelight", "Light 1", false, a, err, t0));
-        assert(bigMgr.registerComplaint("STU-102", "A-105", "Electrical", "Faulty tubelight", "Light 2", false, b, err, t0));
-        assert(bigMgr.registerComplaint("STU-101", "B-204", "Cleaning", "Routine room cleaning", "Clean 1", false, c, err, t0));
-        assert(bigMgr.registerComplaint("STU-102", "A-105", "Cleaning", "Routine room cleaning", "Clean 2", false, d, err, t0));
+        assert(bigMgr.registerComplaint("STU-101", "B-204", "Electrical", "Faulty tubelight", "Light 1", a, err, t0));
+        assert(bigMgr.registerComplaint("STU-102", "A-105", "Electrical", "Faulty tubelight", "Light 2", b, err, t0));
+        assert(bigMgr.registerComplaint("STU-101", "B-204", "Cleaning", "Routine room cleaning", "Clean 1", c, err, t0));
+        assert(bigMgr.registerComplaint("STU-102", "A-105", "Cleaning", "Routine room cleaning", "Clean 2", d, err, t0));
         assert(a == "CMP-9999" && b == "CMP-10000" && c == "CMP-10001" && d == "CMP-10002");
 
         std::vector<Complaint> ordered = bigMgr.getPrioritizedPendingComplaints();
@@ -246,6 +249,33 @@ int main() {
         assert(ordered[3].getComplaintId() == "CMP-10002");
     }
     fs::remove_all(bigIdDir, ec);
+
+    // 12. Regression: Legacy historical records containing removed 'Hazardous waste' remain readable
+    const std::string legacyDir = "backend/tests/tmp_legacy_hazardous_data";
+    assert(legacyDir != "data" && legacyDir.find("tmp_") != std::string::npos);
+    fs::remove_all(legacyDir, ec);
+    fs::create_directories(legacyDir, ec);
+    {
+        std::ofstream cOut(legacyDir + "/complaints.csv", std::ios::binary);
+        assert(cOut.is_open());
+        cOut << "complaintId,studentId,roomNumber,category,issue,description,priority,status,safetyHazard,needsWardenReview,createdAt,deadlineAt,startedAt,resolvedAt,updatedAt,resolutionNotes\n";
+        cOut << "CMP-1001,STU-101,B-204,Cleaning,Hazardous waste,Legacy record,P1,Resolved,1,0,2026-12-15T10:00:00Z,2026-12-15T11:00:00Z,2026-12-15T10:10:00Z,2026-12-15T10:30:00Z,2026-12-15T10:30:00Z,Handled cleanly\n";
+        std::ofstream hOut(legacyDir + "/complaint_history.csv", std::ios::binary);
+        assert(hOut.is_open());
+        hOut << "eventId,complaintId,actorId,eventType,oldValue,newValue,reason,createdAt\n";
+        hOut << "EVT-1001,CMP-1001,STU-101,CREATED,,Pending,Complaint registered,2026-12-15T10:00:00Z\n";
+        std::ofstream sOut(legacyDir + "/settings.csv", std::ios::binary);
+        assert(sOut.is_open());
+        sOut << "key,value\nnextComplaintNum,1002\nnextEventNum,1002\n";
+    }
+    {
+        ComplaintManager legacyMgr(legacyDir);
+        assert(legacyMgr.initialize(err));
+        Complaint loaded;
+        assert(legacyMgr.findComplaintForWarden("CMP-1001", loaded));
+        assert(loaded.getIssue() == "Hazardous waste" && loaded.getStatus() == "Resolved");
+    }
+    fs::remove_all(legacyDir, ec);
 
     std::cout << "ALL_COMPLAINT_MANAGER_TESTS_PASSED\n";
     return 0;

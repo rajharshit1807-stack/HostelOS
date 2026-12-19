@@ -13,7 +13,7 @@ HostelOS is an independent C++17, OOP, DSA, and CSV-backed hostel management sys
   - Reusable RFC-4180 UTF-8 CSV persistence layer (`complaints.csv`, `complaint_history.csv`, `settings.csv`) with `.commit_journal`, `.tmp` + `.bak` staged writes, recovery on restart, and corruption detection.
   - `ComplaintManager` service layer and automated test suites (`test_foundation`, `test_dsa`, `test_csv_storage`, `test_complaint_manager`).
 - **Completed (Day 4 — Room Management System):**
-  - Room models (`HostelBlock`, `Room`, `RoomAvailabilityView`, `RoomAllocation`, `RoomTransferRequest`) supporting dynamic room capacities (1, 2, 3, 4, 6+ beds), active/inactive blocks and rooms, and reconstructed occupancy from active allocations.
+  - Room models (`HostelBlock`, `Room`, `RoomAvailabilityView`, `RoomAllocation`, `RoomTransferRequest`) supporting 1–6 bed integer capacities (Single Occupancy through Six Sharing, rejecting `<=0`, fractional, or `>6` on creation/edits while preserving historical records), active/inactive blocks and rooms, and reconstructed occupancy from active allocations.
   - `RoomRepository` managing `hostel_blocks.csv`, `rooms.csv`, `room_allocations.csv`, `room_transfers.csv`, and room counters in `settings.csv` via `.room_commit_journal` with cross-repository `settings.csv` key isolation.
   - `RoomManager` enforcing known user validation, student privacy (no occupant IDs exposed to students), single active allocation per student, no overbooking, rollback-protected room transfers, auto-closure of pending transfers on room vacate, and `ROOM-03` allocation checks before room-specific complaint submission.
   - Console integration (`backend/main.cpp`) and automated `test_room_management.cpp`.
@@ -32,7 +32,10 @@ HostelOS is an independent C++17, OOP, DSA, and CSV-backed hostel management sys
   - **HTTP API Architecture (`backend/api/`, `backend/api_server.cpp`)**: `ApiHelpers` (strict JSON body/query/timestamp validation, 64 KiB body cap, Crow `wvalue` serialization excluding all `passwordHash` values), `AuthMiddleware` (`HttpOnly; SameSite=Lax` session cookies, optional `; Secure` flag for HTTPS, server-bound CSPRNG `X-CSRF-Token` validation, strict trusted-origin CORS allowlisting, constant-time `CRYPTO_memcmp` verification), and `HostelApiServer` exposing all 7 backend modules through authenticated `HostelBackend` calls plus `GET /api/health`.
   - **Initial Bootstrap Security**: Unrestricted admin bootstrap is never exposed over HTTP; first-time Warden creation stays restricted to trusted local CLI setup (`hostelos_api.exe --setup-warden` or `hostelos.exe`).
   - **API Testing & Integration Reference**: Live localhost HTTP test suite (`backend/tests/test_api_server.cpp`) verifying auth, cookies, CSRF, CORS, role isolation, concurrent final-bed allocation, all 7 modules, CSV downloads, and restart persistence, documented alongside [docs/FRONTEND_API_GUIDE.md](docs/FRONTEND_API_GUIDE.md).
-- **Upcoming:** Vanilla HTML/CSS/JS Web Frontend connected to the Crow REST API.
+- **In Progress (Day 7+ — React + TypeScript + Vite Frontend):**
+  - **Phase 1 Toolchain & Scaffold Complete**: Installed official Node.js `v26.15.1` LTS (`npm 11.21.3`), scaffolded `frontend/` with React 19, TypeScript, Vite 8, Tailwind CSS v4 (`@tailwindcss/vite`), React Router v7, semantic light/dark design tokens, Vite `/api` proxy (`127.0.0.1:8080`), and `GET /api/health` connectivity.
+  - **Phase 2 & Phase 3A Complete (with Post-Review Refinements)**: Session/CSRF-aware API client, light-mode default across both portals (with persistent optional dark mode and zero FOUC), Student registration/pending flows, Warden Student/User approvals & account management, Hostel Block & 1–6 bed Room capacity management, Student Room view & Transfer workflows, expanded Furniture & residential Cleaning complaint options (removing `Hazardous waste` and manual student safety-hazard selection so urgency is strictly backend/Warden controlled), direct Warden complaint queue actions (`Start Work`, `Mark as Resolved` with mandatory notes, clickable details/history, priority override, and stack undo), and role-specific safety instructions.
+- **Upcoming:** Frontend Phase 3B — Mess Management, Leave Management, Campus Route Optimization, Analytics & CSV Exports.
 
 ---
 
@@ -127,6 +130,22 @@ HostelOS/
       test_auth_management.cpp
       test_analytics_integration.cpp
       test_api_server.cpp
+  frontend/
+    index.html
+    package.json
+    package-lock.json
+    tsconfig.json
+    vite.config.ts
+    src/
+      main.tsx
+      App.tsx
+      index.css
+      api/
+      components/
+      context/
+      pages/
+      routes/
+      types/
   samples/
     complaints.csv
     complaint_history.csv
@@ -190,6 +209,36 @@ Run trusted local CLI first-time Warden bootstrap once (required before HTTP reg
 ```
 
 Available flags: `--data-dir <path>`, `--host <ip>` (default `127.0.0.1`), `--port <1-65535>` (default `8080`), `--origin <url>`, `--secure-cookies` (enable when terminating HTTPS), `--setup-warden`. For any future LAN/network deployment beyond localhost, place a TLS reverse proxy (Nginx/Caddy) in front of the server, bind `--host 127.0.0.1`, run with `--secure-cookies`, and configure exact HTTPS `--origin` values.
+
+### Build & Run the React Frontend (Development)
+
+Requires **Node.js LTS** (`v26.15.1` verified, `npm 11.21.3`). First install dependencies cleanly from `frontend/`:
+
+```powershell
+cd frontend
+npm.cmd install
+```
+
+*(In PowerShell with Restricted script execution policy, use `npm.cmd` rather than `npm`.)*
+
+Start both the Crow backend (allowing Vite's dev origin `http://127.0.0.1:5173` / `http://localhost:5173`) and the Vite dev server in two separate terminals:
+
+```powershell
+# Terminal 1 (from repository root): start Crow API with Vite dev origins enabled
+.\backend\hostelos_api.exe --origin http://127.0.0.1:5173 --origin http://localhost:5173
+
+# Terminal 2 (from frontend/): start Vite React dev server (proxies /api -> 127.0.0.1:8080)
+cd frontend
+npm.cmd run dev
+```
+
+Open `http://127.0.0.1:5173` in your browser. Type-check and build production assets via:
+
+```powershell
+cd frontend
+npx.cmd tsc --noEmit
+npm.cmd run build
+```
 
 ### Run the Console Application
 
@@ -267,7 +316,7 @@ g++ -std=c++17 -Wall -Wextra -DASIO_STANDALONE -D_WIN32_WINNT=0x0A00 -I backend 
 | **Pending Leave FIFO Queue** | `backend/dsa/PendingLeaveQueue.h` | Circular-buffer FIFO queue + hash set preserving pending leave order across edits and restarts | `peekFront()` / `dequeueFront()` O(1), `enqueue()` O(1) amortized monotonic / O(n log n) out-of-order, `removeById()` O(1) front / O(n) middle |
 | **Undo Stack** | `backend/dsa/UndoStack.h` | LIFO stack tracking eligible warden `Pending -> In Progress` complaint transitions | `push()` / `pop()` / `peek()` O(1), `invalidateComplaint()` O(n) |
 | **Weighted Adjacency-List Graph + Dijkstra** | `backend/dsa/CampusGraph.h` | Undirected campus network + overflow-safe `std::priority_queue` shortest path | `addNode()` / `hasNode()` O(1) avg, `addEdge()` O(deg(u)+deg(v)), `removeNode()` O(V+E), `shortestPath()` O((V+E) log V) |
-| **Dynamic Vector** | `backend/models/Room.h` | Stores dynamic `occupantIds` per room with no fixed bed limit | `addOccupant()` O(k) due to duplicate search (`push_back` amortized O(1)); `removeOccupant()` O(k), where k = occupancy |
+| **Dynamic Vector** | `backend/models/Room.h` | Stores `occupantIds` per room (`1–6` bed capacities on creation/updates) | `addOccupant()` O(k) due to duplicate search (`push_back` amortized O(1)); `removeOccupant()` O(k), where k = occupancy |
 
 Note on persistence cost and durability: mutating manager operations perform staged full-file CSV rewrites across their repository CSV files (`O(R)` total records serialized + `O(K)` settings keys parsed per save) using temporary files, backups, and commit journals for best-effort rollback and startup recovery within a single process. Separate CSV writes and cross-repository operations (such as paired student approval + room allocation compensating rollback) are not filesystem crash-atomic at the OS transaction level.
 
@@ -337,4 +386,4 @@ All protected routes extract `hostelos_session` (`HttpOnly; SameSite=Lax`), enfo
 - **API boundary & HTTP security**: `HostelBackend` omits raw manager accessors; Crow handlers authenticate via `HttpOnly` session cookies and bound `X-CSRF-Token` headers, reject untrusted `Origin` values, return `PublicUserView` without hashes, and require trusted local CLI setup (`--setup-warden`) before HTTP registration/login is active.
 - Sessions are kept in memory (`AuthManager::activeSessions`) and expire across backend restarts (requiring users to log in again after server reboot).
 - Leave Management tracks scheduled windows (`Pending`, `Approved`, `Rejected`, `Cancelled`) per PRD v2.0; physical gate check-out/check-in is out of scope.
-- Vanilla HTML/CSS/JS frontend remains to be implemented in the next stage.
+- React + TypeScript frontend Phases 3B+ (Mess, Leave, Campus Routes, Analytics & CSV Exports) remain to be connected in the next stage (`Coming soon` in navigation).

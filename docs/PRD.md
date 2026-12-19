@@ -36,7 +36,7 @@ Objectives:
 | 6. User management | Student registration with approval, login, profile, permissions |
 | 7. Analytics and reporting | Actual complaint, room, meal and leave metrics; CSV exports |
 
-Out of scope: staff accounts/dashboard, automated staff allocation, student satisfaction ratings, complaint reopening, fee/payment management, visitor/gate passes, attendance, laundry, lost and found, notices, separate notification centre, AI chatbot, biometric/GPS tracking, SQL databases, React, cloud infrastructure and integration with a live college ERP. A recurring problem is submitted as a new complaint. Maintenance coordination remains offline. This is a local/small-hostel prototype, not a certified production deployment.
+Out of scope: staff accounts/dashboard, automated staff allocation, student satisfaction ratings, complaint reopening, fee/payment management, visitor/gate passes, attendance, laundry, lost and found, notices, separate notification centre, AI chatbot, biometric/GPS tracking, SQL databases, cloud infrastructure and integration with a live college ERP. A recurring problem is submitted as a new complaint. Maintenance coordination remains offline. This is a local/small-hostel prototype, not a certified production deployment.
 
 ## 4. Current development baseline
 
@@ -64,21 +64,21 @@ Enforce permissions on the server, not just by hiding UI controls. Students cann
 ### 6.1 Complaint management (CMP)
 
 - CMP-01: An approved student submits a complaint with category, specific issue and description. Derive student identity and current room from authenticated records; store a room snapshot so transfers do not change historical complaints. Generate a unique persistent ID (e.g. CMP-1001).
-- CMP-02: Use a configurable or centrally defined rule table to assign priority by specific problem, not category alone. Unknown/other issues receive a provisional P3 and are flagged for warden review; a reported immediate safety hazard receives P1. Do not claim AI-based classification.
+- CMP-02: Use a configurable or centrally defined rule table to assign priority and emergency safety-hazard status strictly by category and specific issue, not student-selected urgency flags. Recognised immediate emergencies (such as short circuits, exposed live wires, and severe flooding) automatically receive `P1` and safety-hazard protection; unknown/other issues receive provisional `P3` and are flagged for warden review so a warden can upgrade genuine emergencies to `P1`. Do not claim AI-based classification.
 
 | Category | Specific problem example | Priority |
 |---|---|---|
-| Electrical | Short circuit/exposed live wire | P1 |
+| Electrical | Short circuit / Exposed live wire | P1 |
 | Electrical | Complete room power failure | P2 |
 | Electrical | Faulty tubelight | P3 |
 | Plumbing | Severe flooding | P1 |
-| Plumbing | Water supply unavailable/overflowing toilet | P2 |
+| Plumbing | Water supply unavailable / Overflowing toilet | P2 |
 | Plumbing | Leaking tap | P3 |
-| Furniture | Unsafe/collapsed bed | P2 (P1 if immediate danger) |
-| Furniture | Broken study table | P3 |
-| Furniture | Loose drawer handle | P4 |
-| Cleaning | Hazardous waste | P1 |
-| Cleaning | Routine room cleaning | P4 |
+| Furniture | Broken bed / Unsafe or unstable bed / Collapsed bed / Broken room door / Faulty door lock | P2 (P1 if immediate hazard) |
+| Furniture | Damaged mattress / Broken study table / Broken chair / Damaged door handle / Broken cupboard or wardrobe / Damaged cupboard lock / Termite infestation in furniture | P3 |
+| Furniture | Broken drawer / Jammed drawer / Loose drawer handle / Damaged shelves / Broken cupboard hinges | P4 |
+| Cleaning | Dirty bathroom / Unpleasant odour / Pest or insect infestation | P3 |
+| Cleaning | Routine room cleaning / Unclean common area / Overflowing dustbin / Garbage not collected | P4 |
 
 - CMP-03: Default service targets are measured from submission, including waiting time.
 
@@ -96,11 +96,11 @@ P1 requires immediate attention; the one-hour target is not permission to wait. 
 - CMP-06: Implement binary heap for P1–P3 pending work and FIFO for P4. P1 precedes P2, then P3, then P4; within a priority use oldest submission first and ID as deterministic tie-breaker. Escalated items get visible attention without outranking a genuine higher-priority emergency; same-priority FIFO remains intact. In-progress items appear separately, including overdue warnings. Rebuild/reindex on priority changes; do not duplicate entries or lose records when viewing queues.
 - CMP-07: Hash-based ID lookup, filters by priority/status/category/date/block/room, search by ID. Warden can review full history. Store creation, work-start, update, resolution and deadline timestamps.
 - CMP-08: Stack-based undo for the latest eligible warden status change. Record actor, before/after values and timestamp; validate no conflicting later change before undo. Undo is an audited correction, not a student reopening feature. Restore queue/index and timestamp consistency; append a compensating history event. Do not erase history. Persist sufficient history to reconstruct eligible undo state after restart.
-- CMP-09: If a safety issue is reported, show immediate contact instructions configured by the hostel; the app is not an emergency response service.
+- CMP-09: If a safety issue is reported, show role-specific immediate safety instructions configured by the hostel (instructing students to stay away and contact the warden/campus emergency services, and instructing wardens to arrange urgent maintenance/emergency response and secure the area); the app is not an emergency response service.
 
 ### 6.2 Room management (ROOM)
 
-- ROOM-01: Warden creates blocks and rooms with unique room ID, block, room number and positive integer capacity. Room numbers may repeat across blocks, but block + room number must be unique. Support 1, 2, 3, 4 or more beds; no fixed five-bed limit. Use dynamic vectors for occupants.
+- ROOM-01: Warden creates blocks and rooms with unique room ID, block, room number and integer capacity strictly between 1 and 6 beds (1 Single Occupancy through 6 Six Sharing). Room numbers may repeat across blocks, but block + room number must be unique. Reject zero, negative, fractional, or >6 capacities on creation and capacity edits while preserving any previously persisted historical records cleanly. Use dynamic vectors for occupants.
 - ROOM-02: Available beds = capacity − active allocations. Students see capacity and availability, not other residents' private details. Warden sees occupants. Search/filter by block, room number, capacity and availability.
 - ROOM-03: Students may request a preferred available room during registration; warden approves account and allocation after checking capacity. A student may have at most one active allocation. Approved students without a room may view availability but cannot submit room-specific complaints until allocated.
 - ROOM-04: Student requests transfer with target room and reason. Pending/Approved/Rejected states; warden checks active allocation and destination capacity again at approval. Prevent same-room transfers and duplicate pending requests. Transfer must release old allocation and create new allocation as one logical operation; failure leaves original allocation intact. Record dates and decision reason.
@@ -154,14 +154,14 @@ Show N/A when denominator is zero. Clearly label time windows, snapshot metrics 
 
 ## 7. Architecture and technology
 
-Browser (HTML/CSS/JavaScript) ↔ Crow HTTP/JSON REST API ↔ C++ service/manager layer ↔ reusable CSV repository layer ↔ local data files. C++17 proposed for standard library support; Windows/g++ environment. Use CMake or a documented reproducible build command after checking dependency compatibility. Serve frontend and API from same origin where practical. Console harness remains useful for module tests; it must use the same managers as the API.
+Browser (React, TypeScript, Vite, Tailwind CSS, React Router, Fetch API) ↔ Crow HTTP/JSON REST API ↔ C++ service/manager layer ↔ reusable CSV repository layer ↔ local data files. C++17 proposed for standard library support; Windows/g++ environment. Use CMake or a documented reproducible build command after checking dependency compatibility. Use Vite's `/api` dev proxy (`127.0.0.1:8080`) during development and same-origin serving where practical. Console harness remains useful for module tests; it must use the same managers as the API.
 
 | Component | Choice |
 |---|---|
 | Backend | C++ with OOP and DSA |
 | Persistence | CSV only; no SQL |
 | Web server | Crow |
-| Frontend | Vanilla HTML, CSS, JavaScript |
+| Frontend | React, TypeScript, Vite, Tailwind CSS, React Router, Fetch API |
 | API | JSON over HTTP |
 | Version control | Private GitHub repo, GitHub Desktop |
 | Development assistant | Antigravity, review changes before accepting |
@@ -180,8 +180,9 @@ HostelOS/
     tests/           # unit and integration tests
   frontend/
     index.html
-    css/
-    js/
+    package.json
+    vite.config.ts
+    src/             # api/, components/, context/, layouts/, pages/, routes/, types/
   data/              # runtime CSVs, backups (ignored)
   samples/           # fictional demo CSVs/templates
   docs/PRD.md
@@ -342,7 +343,7 @@ Start with Day 3: remove obsolete staff workflow, update complaint model and pri
 
 ## 15. Decision register and remaining implementation details
 
-Confirmed: seven modules; two roles; offline maintenance coordination; three complaint statuses; no satisfaction/reopening; priority targets 1/4/24/24 hours; dynamic beds; transfer requests; meal deadlines; CSV storage; C++/Crow/vanilla frontend; no SQL. Other recommendations accepted in discussion: registration and room preference with warden approval, configurable meals, opt-out default, editable/cancellable pending leave, configurable campus, light/dark responsive UI.
+Confirmed: seven modules; two roles; offline maintenance coordination; three complaint statuses; no satisfaction/reopening; priority targets 1/4/24/24 hours; dynamic beds; transfer requests; meal deadlines; CSV storage; C++/Crow/React+TypeScript+Vite+Tailwind CSS frontend; no SQL. Other recommendations accepted in discussion: registration and room preference with warden approval, configurable meals, opt-out default, editable/cancellable pending leave, configurable campus, light/dark responsive UI.
 
 Proposed defaults needing verification during implementation: exact CSV headers and API names, initial meal cutoff/service times, leave-to-meal eligibility rules, password hashing library and build system, unknown complaint fallback, sample graph, exact undo eligibility, report date conventions and recovery mechanism. These are implementation proposals, not evidence of completed code. Confirm any material change with the owner.
 

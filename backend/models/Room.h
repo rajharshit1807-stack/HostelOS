@@ -51,6 +51,13 @@ private:
     }
 
 public:
+    static constexpr int MIN_CAPACITY = 1;
+    static constexpr int MAX_CAPACITY = 6;
+
+    static bool isValidCapacity(int cap) {
+        return cap >= MIN_CAPACITY && cap <= MAX_CAPACITY;
+    }
+
     Room() : capacity(0), active(false), valid(false) {}
 
     Room(const std::string& roomId,
@@ -58,7 +65,7 @@ public:
          const std::string& roomNumber,
          int capacity,
          bool active = true) {
-        if (isBlank(roomId) || isBlank(blockId) || isBlank(roomNumber) || capacity <= 0) {
+        if (isBlank(roomId) || isBlank(blockId) || isBlank(roomNumber) || !isValidCapacity(capacity)) {
             this->roomId = "";
             this->blockId = "";
             this->roomNumber = "";
@@ -73,6 +80,25 @@ public:
         this->capacity = capacity;
         this->active = active;
         this->valid = true;
+    }
+
+    // Preserves previously persisted historical rooms (any positive capacity) without silent deletion
+    static Room fromStorage(const std::string& roomId,
+                            const std::string& blockId,
+                            const std::string& roomNumber,
+                            int capacity,
+                            bool active) {
+        Room r;
+        if (isBlank(roomId) || isBlank(blockId) || isBlank(roomNumber) || capacity <= 0) {
+            return r;
+        }
+        r.roomId = roomId;
+        r.blockId = blockId;
+        r.roomNumber = roomNumber;
+        r.capacity = capacity;
+        r.active = active;
+        r.valid = true;
+        return r;
     }
 
     bool isValid() const { return valid; }
@@ -141,9 +167,9 @@ public:
         return false;
     }
 
-    // Cannot reduce capacity below current occupancy (PRD ROOM-05)
+    // Cannot reduce capacity below current occupancy (PRD ROOM-05) or exceed 1-6 beds
     bool setCapacity(int newCapacity) {
-        if (!valid || newCapacity <= 0 || newCapacity < getOccupiedCount()) {
+        if (!valid || !isValidCapacity(newCapacity) || newCapacity < getOccupiedCount()) {
             return false;
         }
         capacity = newCapacity;

@@ -98,7 +98,7 @@ int main() {
 
         std::string badCmp;
         BackendStatus unallocCmp = backend.submitComplaint(s2Sess.token, "Electrical", "Faulty tubelight",
-                                                           "Need room first", false, badCmp, t0 + 52);
+                                                           "Need room first", badCmp, t0 + 52);
         assert(!unallocCmp.ok && unallocCmp.httpStatus == 403);
 
         // Verify Student is FORBIDDEN (403) from Warden Campus Graph, Routing, Analytics & CSV Exports
@@ -125,9 +125,9 @@ int main() {
         // Complaints + Routing to complaint's hostel block
         std::string cmp1, cmp2;
         assert(backend.submitComplaint(s1Sess.token, "Electrical", "Short circuit",
-                                       "Sparks near socket", true, cmp1, t0 + 100).ok);
+                                       "Sparks near socket", cmp1, t0 + 100).ok);
         assert(backend.submitComplaint(s2Sess.token, "Electrical", "Faulty tubelight",
-                                       "Flickering", false, cmp2, t0 + 200).ok);
+                                       "Flickering", cmp2, t0 + 200).ok);
 
         ShortestPathResult maintRoute;
         assert(backend.findRouteToComplaintBlock(wrdSess.token, nMaint, cmp1, maintRoute, t0 + 210).ok);
@@ -237,7 +237,7 @@ int main() {
             assert(oldRm.allocateStudent("WRD-101", "STU-101", rId, a1, err, t0));
             assert(oldRm.allocateStudent("WRD-101", "STU-102", rId, a2, err, t0));
             assert(oldCmp.registerComplaint("STU-101", "Block A - 101", "Cleaning",
-                                            "Routine room cleaning", "Legacy complaint", false, legacyCmpId, err, t0));
+                                            "Routine room cleaning", "Legacy complaint", legacyCmpId, err, t0));
             assert(oldCmp.updateComplaintStatus("WRD-101", legacyCmpId, "In Progress", "", err, t0 + 5));
             assert(oldLv.submitLeave("STU-102", t0 + 86400, t0 + 172800, "Legacy leave", lvId, err, t0 + 10));
             assert(oldMess.optOutMeal("STU-102", "2026-12-19", "Dinner", err, t0 + 15));

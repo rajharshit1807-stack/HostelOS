@@ -70,13 +70,13 @@ int main() {
 
     // 4. Save and reload complaints with commas, quotes, newlines, and UTF-8
     Complaint c1("CMP-1001", "STU-101", "B-204", "Electrical", "Short circuit",
-                 "Sparks, \"burning\" smell\nNear study desk — Block B", false, t0);
+                 "Sparks, \"burning\" smell\nNear study desk — Block B", t0);
     assert(c1.isValid() && c1.isSafetyHazard());
     assert(c1.updateStatus("In Progress", "", t0 + 300));
     assert(c1.updateStatus("Resolved", "Replaced socket, tested OK", t0 + 900));
 
     Complaint c2("CMP-1002", "STU-102", "A-105", "Plumbing", "Other",
-                 "Pipe noise at night", false, t0 + 100);
+                 "Pipe noise at night", t0 + 100);
     assert(c2.isValid() && c2.getNeedsWardenReview());
 
     complaints.push_back(c1);

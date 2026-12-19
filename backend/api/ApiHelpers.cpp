@@ -407,7 +407,9 @@ crow::json::wvalue studentToJson(const StudentProfile& profile) {
     return j;
 }
 
-crow::json::wvalue complaintToJson(const Complaint& c, std::time_t now) {
+crow::json::wvalue complaintToJson(const Complaint& c,
+                                   std::time_t now,
+                                   const std::string& viewerRole) {
     crow::json::wvalue j;
     j["complaintId"] = c.getComplaintId();
     j["studentId"] = c.getStudentId();
@@ -440,7 +442,13 @@ crow::json::wvalue complaintToJson(const Complaint& c, std::time_t now) {
     j["resolutionDurationSeconds"] = c.getResolutionDurationSeconds();
     j["deadlineState"] = c.getDeadlineState(now);
     if (c.isSafetyHazard() || c.getPriority() == "P1") {
-        j["safetyInstructions"] = "Immediate safety hazard! Contact the hostel warden or campus emergency desk immediately.";
+        if (viewerRole == "Warden") {
+            j["safetyInstructions"] =
+                "Immediate safety risk reported. Arrange urgent assistance from the appropriate maintenance or campus emergency team and ensure the affected area is safe.";
+        } else {
+            j["safetyInstructions"] =
+                "Immediate safety risk detected. Stay away from the affected area and contact your hostel warden or campus emergency services immediately.";
+        }
     }
     return j;
 }

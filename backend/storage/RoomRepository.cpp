@@ -432,7 +432,7 @@ bool RoomRepository::loadAll(std::vector<HostelBlock>& outBlocks,
             errorMessage = "Duplicate room number '" + row[2] + "' in block '" + row[1] + "'.";
             return false;
         }
-        Room room(row[0], row[1], row[2], capacity, isActive);
+        Room room = Room::fromStorage(row[0], row[1], row[2], capacity, isActive);
         if (!room.isValid()) {
             errorMessage = "Invalid room record at row " + std::to_string(r + 1) + " in '" + roomsPath() + "'.";
             return false;

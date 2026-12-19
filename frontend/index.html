@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>HostelOS — Smart Hostel Management</title>
+    <script>
+      (function () {
+        try {
+          var p = window.location.pathname;
+          var variant = p.indexOf("/warden") === 0 ? "warden" : p.indexOf("/student") === 0 ? "student" : "public";
+          var root = document.documentElement;
+          root.dataset.portal = variant;
+          var saved = window.localStorage.getItem("hostelos_theme_" + variant);
+          if (saved === "dark") {
+            root.classList.add("dark");
+          } else {
+            root.classList.remove("dark");
+          }
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
