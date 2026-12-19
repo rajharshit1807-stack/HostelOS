@@ -1,6 +1,10 @@
+<p align="left">
+  <img src="./frontend/src/assets/hostelos-logo.svg" alt="HostelOS Logo" width="52" height="52" />
+</p>
+
 # HostelOS
 
-**Smarter hostel management through data structures and analytics.**  
+**Smart Hostel Management**  
 HostelOS is an independent C++17, OOP, DSA, and CSV-backed hostel management system built step by step against `docs/PRD.md` (v2.0).
 
 ---

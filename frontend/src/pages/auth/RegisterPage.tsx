@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { UserPlus } from "lucide-react";
 import { registerStudentRequest } from "../../api/auth";
 import { ApiError } from "../../api/client";
-import { AlertBanner, Button, Card, HostelLogo, Input, ThemeToggle } from "../../components/ui";
+import { AlertBanner, Button, Card, HostelBrand, Input, ThemeToggle } from "../../components/ui";
 import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
 
@@ -67,12 +67,8 @@ export function RegisterPage() {
   return (
     <div className="min-h-screen bg-[var(--bg-app)] px-4 py-6 flex flex-col">
       <header className="mx-auto flex w-full max-w-4xl items-center justify-between">
-        <Link to="/login" className="flex items-center gap-2.5">
-          <HostelLogo size={32} />
-          <div>
-            <span className="text-base font-semibold text-[var(--text-heading)]">HostelOS</span>
-            <p className="text-xs text-[var(--text-secondary)]">Student Registration</p>
-          </div>
+        <Link to="/login">
+          <HostelBrand size={36} showTagline />
         </Link>
         <ThemeToggle />
       </header>

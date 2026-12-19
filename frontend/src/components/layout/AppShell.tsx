@@ -18,7 +18,7 @@ import {
   Utensils,
   X,
 } from "lucide-react";
-import { ConfirmationDialog, HostelLogo, ThemeToggle } from "../ui";
+import { ConfirmationDialog, HostelBrand, HostelLogo, ThemeToggle } from "../ui";
 import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
 
@@ -123,25 +123,26 @@ export function AppShell({ children }: { children: ReactNode }) {
           collapsed ? "md:w-[68px]" : "md:w-64"
         }`}
       >
-        <div className="flex h-15 items-center justify-between border-b border-[var(--sidebar-border)] px-3.5">
-          {!collapsed && (
-            <div className="flex items-center gap-2.5 min-w-0">
-              <HostelLogo size={30} />
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-[var(--sidebar-text-active)]">
-                  HostelOS
-                </p>
-                <p className="truncate text-[11px] text-[var(--sidebar-text)]">
-                  {isWarden ? "Warden Office" : "Resident Portal"}
-                </p>
-              </div>
-            </div>
+        <div
+          className={`flex h-15 items-center border-b border-[var(--sidebar-border)] ${
+            collapsed ? "flex-col justify-center gap-1 py-2 h-auto" : "justify-between px-3.5"
+          }`}
+        >
+          {collapsed ? (
+            <HostelLogo size={28} />
+          ) : (
+            <HostelBrand
+              size={30}
+              surface={isWarden ? "dark" : "auto"}
+              subtitle={isWarden ? "Warden Office" : "Resident Portal"}
+              compact
+            />
           )}
           <button
             type="button"
             onClick={() => setCollapsed((c) => !c)}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            className="rounded-md p-1.5 text-[var(--sidebar-text)] hover:bg-[var(--sidebar-surface)] hover:text-[var(--sidebar-text-active)] cursor-pointer mx-auto md:mx-0"
+            className="rounded-md p-1.5 text-[var(--sidebar-text)] hover:bg-[var(--sidebar-surface)] hover:text-[var(--sidebar-text-active)] cursor-pointer"
           >
             {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
           </button>
@@ -188,12 +189,11 @@ export function AppShell({ children }: { children: ReactNode }) {
           />
           <aside className="relative z-10 flex w-68 max-w-[80vw] flex-col border-r border-[var(--sidebar-border)] bg-[var(--sidebar-bg)]">
             <div className="flex h-15 items-center justify-between border-b border-[var(--sidebar-border)] px-4">
-              <div className="flex items-center gap-2.5">
-                <HostelLogo size={30} />
-                <span className="text-sm font-semibold text-[var(--sidebar-text-active)]">
-                  HostelOS
-                </span>
-              </div>
+              <HostelBrand
+                size={30}
+                surface={isWarden ? "dark" : "auto"}
+                compact
+              />
               <button
                 type="button"
                 aria-label="Close navigation menu"

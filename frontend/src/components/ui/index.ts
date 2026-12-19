@@ -7,4 +7,4 @@ export { Badge, AlertBanner } from "./Feedback";
 export { LoadingIndicator, EmptyState, DataTable, type TableColumn } from "./DataTable";
 export { Modal, ConfirmationDialog } from "./Modal";
 export { ThemeToggle } from "./ThemeToggle";
-export { HostelLogo } from "./HostelLogo";
+export { HostelBrand, HostelLogo } from "./HostelLogo";

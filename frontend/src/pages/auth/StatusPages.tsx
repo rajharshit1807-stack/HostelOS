@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Clock, FileQuestion, RefreshCw, ServerOff, ShieldAlert } from "lucide-react";
-import { Badge, Button, Card, HostelLogo, ThemeToggle } from "../../components/ui";
+import { Badge, Button, Card, HostelBrand, ThemeToggle } from "../../components/ui";
 import { useAuth } from "../../context/AuthContext";
 import { homeRouteForRole } from "../../routes/ProtectedRoute";
 
@@ -20,7 +20,7 @@ export function RegistrationPendingPage() {
     <div className="min-h-screen bg-[var(--bg-app)] px-4 py-10 flex items-center justify-center">
       <Card className="w-full max-w-md space-y-5 p-6">
         <div className="flex items-center justify-between gap-3">
-          <HostelLogo size={32} />
+          <HostelBrand size={32} compact />
           <Badge variant="warning">Pending Approval</Badge>
         </div>
 
@@ -82,10 +82,7 @@ export function BackendUnavailablePage() {
   return (
     <div className="min-h-screen bg-[var(--bg-app)] px-4 py-10 flex flex-col items-center justify-center">
       <div className="mb-4 flex w-full max-w-md items-center justify-between">
-        <div className="flex items-center gap-2">
-          <HostelLogo size={28} />
-          <span className="text-sm font-semibold text-[var(--text-heading)]">HostelOS</span>
-        </div>
+        <HostelBrand size={30} compact />
         <ThemeToggle />
       </div>
       <Card className="w-full max-w-md space-y-4 p-6">

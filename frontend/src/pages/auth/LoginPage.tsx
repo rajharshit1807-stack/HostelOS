@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { LogIn, RefreshCw, Terminal } from "lucide-react";
 import { ApiError } from "../../api/client";
-import { AlertBanner, Button, Card, HostelLogo, Input, ThemeToggle } from "../../components/ui";
+import { AlertBanner, Button, Card, HostelBrand, Input, ThemeToggle } from "../../components/ui";
 import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
 import { homeRouteForRole } from "../../routes/ProtectedRoute";
@@ -74,13 +74,7 @@ export function LoginPage() {
   return (
     <div className="min-h-screen bg-[var(--bg-app)] px-4 py-6 flex flex-col">
       <header className="mx-auto flex w-full max-w-4xl items-center justify-between">
-        <div className="flex items-center gap-2.5">
-          <HostelLogo size={32} />
-          <div>
-            <span className="text-base font-semibold text-[var(--text-heading)]">HostelOS</span>
-            <p className="text-xs text-[var(--text-secondary)]">Hostel Management Portal</p>
-          </div>
-        </div>
+        <HostelBrand size={36} showTagline />
         <ThemeToggle />
       </header>
 
