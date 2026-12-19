@@ -103,6 +103,12 @@ public:
                      std::vector<CampusEdge>& outEdges,
                      std::string& errorMessage) const;
 
+    // Read-only navigation queries (called through HostelBackend for authenticated Students and Wardens)
+    bool getPublicNodes(std::vector<CampusNode>& outNodes, std::string& errorMessage) const;
+    bool getPublicEdges(std::vector<CampusEdge>& outEdges, std::string& errorMessage) const;
+    ShortestPathResult findPublicShortestRoute(const std::string& sourceNodeId,
+                                               const std::string& destinationNodeId) const;
+
     bool findNodeByName(const std::string& name, CampusNode& outNode) const;
     bool hasNodeInternal(const std::string& nodeId) const;
 

@@ -427,6 +427,40 @@ bool RouteManager::getAllEdges(const std::string& wardenId,
     return true;
 }
 
+bool RouteManager::getPublicNodes(std::vector<CampusNode>& outNodes,
+                                  std::string& errorMessage) const {
+    outNodes.clear();
+    errorMessage.clear();
+    if (!initialized) {
+        errorMessage = "RouteManager is not initialized.";
+        return false;
+    }
+    outNodes = graph.getAllNodes();
+    return true;
+}
+
+bool RouteManager::getPublicEdges(std::vector<CampusEdge>& outEdges,
+                                  std::string& errorMessage) const {
+    outEdges.clear();
+    errorMessage.clear();
+    if (!initialized) {
+        errorMessage = "RouteManager is not initialized.";
+        return false;
+    }
+    outEdges = graph.getAllEdges();
+    return true;
+}
+
+ShortestPathResult RouteManager::findPublicShortestRoute(const std::string& sourceNodeId,
+                                                         const std::string& destinationNodeId) const {
+    ShortestPathResult res;
+    if (!initialized) {
+        res.errorMessage = "RouteManager is not initialized.";
+        return res;
+    }
+    return graph.shortestPath(sourceNodeId, destinationNodeId);
+}
+
 bool RouteManager::findNodeByName(const std::string& name, CampusNode& outNode) const {
     std::string nodeId;
     if (!normalizedNameToNodeId.find(normalizeText(name), nodeId)) {

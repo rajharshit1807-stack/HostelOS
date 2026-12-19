@@ -15,6 +15,7 @@ export interface MyRoomResponse {
   hasRoom: boolean;
   roomDisplay: string;
   roomId: string;
+  blockNodeId?: string;
   allocations: RoomAllocationDto[];
   transfers: RoomTransferDto[];
 }

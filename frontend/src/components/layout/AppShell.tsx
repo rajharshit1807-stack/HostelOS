@@ -34,6 +34,7 @@ const studentNav: NavItem[] = [
   { to: "/student/rooms", label: "My Room & Transfers", icon: BedDouble },
   { to: "/student/mess", label: "Mess Preferences", icon: Utensils },
   { to: "/student/leaves", label: "Leave Requests", icon: CalendarClock },
+  { to: "/student/navigation", label: "Campus Navigation", icon: MapPin },
   { to: "/student/profile", label: "Profile", icon: UserCircle },
 ];
 
@@ -118,7 +119,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="flex min-h-screen bg-[var(--bg-app)] text-[var(--text-primary)]">
       {/* Desktop Sidebar */}
       <aside
-        className={`hidden md:flex md:flex-col md:shrink-0 border-r border-[var(--sidebar-border)] bg-[var(--sidebar-bg)] transition-all duration-200 ${
+        className={`hidden md:flex md:flex-col md:shrink-0 md:sticky md:top-0 md:h-screen border-r border-[var(--sidebar-border)] bg-[var(--sidebar-bg)] transition-all duration-200 ${
           collapsed ? "md:w-[68px]" : "md:w-64"
         }`}
       >

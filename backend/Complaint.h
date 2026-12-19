@@ -5,6 +5,7 @@
 #include <ctime>
 #include <iostream>
 #include <string>
+#include "utils/DisplayFormat.h"
 
 // Represents a single hostel complaint with rule-based priority, lifecycle, and SLA tracking
 class Complaint {
@@ -63,20 +64,9 @@ private:
         return result;
     }
 
-    // Formats a time_t timestamp into readable local date/time text
+    // Formats a time_t timestamp into standard Indian IST display format (DD-MM-YYYY, hh:mm AM/PM)
     static std::string formatTimestamp(std::time_t timestamp) {
-        if (timestamp == 0) {
-            return "N/A";
-        }
-        std::tm* timeInfo = std::localtime(&timestamp);
-        if (timeInfo == nullptr) {
-            return "N/A";
-        }
-        char buffer[32];
-        if (std::strftime(buffer, sizeof(buffer), "%Y-%m-%d %H:%M:%S", timeInfo) == 0) {
-            return "N/A";
-        }
-        return std::string(buffer);
+        return DisplayFormat::formatDateTimeIST(timestamp);
     }
 
     // Rule-based priority lookup using category + specific issue (+ safety hazard detection)

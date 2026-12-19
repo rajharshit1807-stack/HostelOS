@@ -6,6 +6,7 @@
 #include <string>
 #include "models/MessMenuEntry.h"
 #include "storage/CsvUtils.h"
+#include "utils/DisplayFormat.h"
 
 // Represents an immutable finalized headcount record locked once a meal's cutoff timestamp has passed
 class MealCountRecord {
@@ -58,10 +59,10 @@ public:
             std::cout << "Invalid finalized meal count record.\n";
             return;
         }
-        std::cout << mealDate << " | " << meal
+        std::cout << DisplayFormat::formatIsoDateToDisplay(mealDate) << " | " << meal
                   << " | Final Count: " << finalCount
-                  << " | Cutoff: " << CsvUtils::formatIsoUtc(cutoffAt)
-                  << " | Finalised: " << CsvUtils::formatIsoUtc(finalisedAt) << "\n";
+                  << " | Cutoff(IST): " << DisplayFormat::formatDateTimeIST(cutoffAt)
+                  << " | Finalised(IST): " << DisplayFormat::formatDateTimeIST(finalisedAt) << "\n";
     }
 };
 

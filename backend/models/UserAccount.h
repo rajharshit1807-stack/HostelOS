@@ -7,6 +7,7 @@
 #include <string>
 #include "security/PasswordHasher.h"
 #include "storage/CsvUtils.h"
+#include "utils/DisplayFormat.h"
 
 // Public-facing safe user DTO (contains no password hash or credential secrets)
 struct PublicUserView {
@@ -22,7 +23,7 @@ struct PublicUserView {
                   << " | Role: " << role
                   << " | Approval: " << approvalStatus
                   << " | Active: " << (active ? "Yes" : "No")
-                  << " | Created(UTC): " << CsvUtils::formatIsoUtc(createdAt) << "\n";
+                  << " | Created(IST): " << DisplayFormat::formatDateIST(createdAt) << "\n";
     }
 };
 
@@ -146,7 +147,7 @@ public:
                   << " | Role: " << role
                   << " | Approval: " << approvalStatus
                   << " | Active: " << (active ? "Yes" : "No")
-                  << " | Created(UTC): " << CsvUtils::formatIsoUtc(createdAt) << "\n";
+                  << " | Created(IST): " << DisplayFormat::formatDateIST(createdAt) << "\n";
     }
 };
 

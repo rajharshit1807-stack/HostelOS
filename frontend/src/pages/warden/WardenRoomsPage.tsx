@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Building2, Plus } from "lucide-react";
+import { Link } from "react-router-dom";
 import { ApiError } from "../../api/client";
 import {
   allocateStudentToRoom,
@@ -568,7 +569,7 @@ export function WardenRoomsPage() {
     },
     {
       key: "node",
-      header: "Campus Node",
+      header: "Campus Location",
       render: (b) => {
         if (!b.nodeId) {
           return <span className="text-xs text-[var(--text-secondary)]">Not linked</span>;
@@ -576,7 +577,7 @@ export function WardenRoomsPage() {
         const n = nodeMap.get(b.nodeId);
         return (
           <span className="text-sm text-[var(--text-primary)]">
-            {n ? `${n.name} (${n.nodeId})` : b.nodeId}
+            {n ? n.name : "Linked location"}
           </span>
         );
       },
@@ -943,24 +944,30 @@ export function WardenRoomsPage() {
             </p>
             {campusNodes.length > 0 ? (
               <Select
-                label="Campus Node"
+                label="Campus Location Node"
                 value={selectedNodeId}
                 onChange={(e) => setSelectedNodeId(e.target.value)}
                 options={[
                   { value: "", label: "Unlinked (no campus node)" },
                   ...campusNodes.map((n) => ({
                     value: n.nodeId,
-                    label: `${n.name} (${n.nodeId} • ${n.type})`,
+                    label: `${n.name} — ${n.type}`,
                   })),
                 ]}
               />
             ) : (
-              <Input
-                label="Campus Node ID"
-                value={selectedNodeId}
-                onChange={(e) => setSelectedNodeId(e.target.value)}
-                placeholder="Leave blank to clear link"
-                hint="No campus graph nodes exist yet. Full campus route setup comes in a later module."
+              <AlertBanner
+                variant="info"
+                title="No campus locations configured yet"
+                message="Add locations in Campus Routes first, then return here to associate this hostel block with a location."
+                action={
+                  <Link
+                    to="/warden/routes"
+                    className="text-xs font-semibold text-[var(--brand-primary)] hover:underline whitespace-nowrap"
+                  >
+                    Open Campus Routes
+                  </Link>
+                }
               />
             )}
             <div className="flex justify-end gap-2">
@@ -972,9 +979,11 @@ export function WardenRoomsPage() {
               >
                 Cancel
               </Button>
-              <Button type="submit" loading={linkingNode}>
-                Save Link
-              </Button>
+              {campusNodes.length > 0 && (
+                <Button type="submit" loading={linkingNode}>
+                  Save Link
+                </Button>
+              )}
             </div>
           </form>
         )}

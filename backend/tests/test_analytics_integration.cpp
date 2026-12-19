@@ -101,14 +101,22 @@ int main() {
                                                            "Need room first", badCmp, t0 + 52);
         assert(!unallocCmp.ok && unallocCmp.httpStatus == 403);
 
-        // Verify Student is FORBIDDEN (403) from Warden Campus Graph, Routing, Analytics & CSV Exports
+        // Verify authenticated Student gets read-only access to Campus Graph & Shortest Route,
+        // but is FORBIDDEN (403) from campus mutations, complaint routing, Analytics & CSV Exports
         std::vector<CampusNode> gNodes;
         std::vector<CampusEdge> gEdges;
-        ShortestPathResult deniedRoute;
+        ShortestPathResult stuRoute;
+        std::string deniedNodeId;
         HostelOverview deniedOv;
         std::string deniedCsv;
-        assert(backend.getCampusGraph(s1Sess.token, gNodes, gEdges, t0 + 55).httpStatus == 403);
-        assert(backend.findShortestRoute(s1Sess.token, nMaint, nBlkA, deniedRoute, t0 + 55).httpStatus == 403);
+        assert(backend.getCampusGraph(s1Sess.token, gNodes, gEdges, t0 + 55).ok);
+        assert(gNodes.size() >= 2);
+        assert(backend.findShortestRoute(s1Sess.token, nMaint, nBlkA, stuRoute, t0 + 55).ok);
+        assert(stuRoute.reachable);
+        assert(backend.addCampusNode(s1Sess.token, "Illegal", "Other", deniedNodeId, t0 + 55).httpStatus == 403);
+        assert(backend.addCampusEdge(s1Sess.token, nMaint, nBlkA, 50, t0 + 55).httpStatus == 403);
+        assert(backend.removeCampusNode(s1Sess.token, nBlkA, t0 + 55).httpStatus == 403);
+        assert(backend.removeCampusEdge(s1Sess.token, nMaint, nBlkA, t0 + 55).httpStatus == 403);
         assert(backend.getHostelOverview(s1Sess.token, deniedOv, t0 + 55).httpStatus == 403);
         assert(backend.exportHostelOverviewCsv(s1Sess.token, deniedOv, deniedCsv, t0 + 55).httpStatus == 403);
 

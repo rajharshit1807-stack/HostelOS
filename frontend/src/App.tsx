@@ -13,12 +13,19 @@ import {
   NotFoundPage,
   RegistrationPendingPage,
 } from "./pages/auth/StatusPages";
-import { ModuleShellPage, StudentDashboardPage } from "./pages/student/StudentPortalPages";
+import { StudentDashboardPage } from "./pages/student/StudentPortalPages";
 import { StudentComplaintsPage } from "./pages/student/StudentComplaintsPage";
+import { StudentLeavesPage } from "./pages/student/StudentLeavesPage";
+import { StudentMessPage } from "./pages/student/StudentMessPage";
+import { StudentNavigationPage } from "./pages/student/StudentNavigationPage";
 import { StudentRoomPage } from "./pages/student/StudentRoomPage";
+import { WardenAnalyticsPage } from "./pages/warden/WardenAnalyticsPage";
 import { WardenComplaintsPage } from "./pages/warden/WardenComplaintsPage";
+import { WardenLeavesPage } from "./pages/warden/WardenLeavesPage";
+import { WardenMessPage } from "./pages/warden/WardenMessPage";
 import { WardenOverviewPage } from "./pages/warden/WardenPortalPages";
 import { WardenRoomsPage } from "./pages/warden/WardenRoomsPage";
+import { WardenRoutesPage } from "./pages/warden/WardenRoutesPage";
 import { WardenUsersPage } from "./pages/warden/WardenUsersPage";
 import { homeRouteForRole, ProtectedRoute, PublicOnlyRoute } from "./routes/ProtectedRoute";
 import type { UserRole } from "./types/api";
@@ -100,10 +107,7 @@ export function App() {
                 path="/student/mess"
                 element={
                   <RoleShell role="Student">
-                    <ModuleShellPage
-                      title="Mess Preferences"
-                      description="Check weekly hostel menus, cutoff times, and opt out of upcoming meals."
-                    />
+                    <StudentMessPage />
                   </RoleShell>
                 }
               />
@@ -111,10 +115,15 @@ export function App() {
                 path="/student/leaves"
                 element={
                   <RoleShell role="Student">
-                    <ModuleShellPage
-                      title="Leave Requests"
-                      description="Apply for hostel leave, update pending requests, and track approvals."
-                    />
+                    <StudentLeavesPage />
+                  </RoleShell>
+                }
+              />
+              <Route
+                path="/student/navigation"
+                element={
+                  <RoleShell role="Student">
+                    <StudentNavigationPage />
                   </RoleShell>
                 }
               />
@@ -164,10 +173,7 @@ export function App() {
                 path="/warden/mess"
                 element={
                   <RoleShell role="Warden">
-                    <ModuleShellPage
-                      title="Mess Operations"
-                      description="Manage weekly menus, set meal opt-out cutoffs, and view planned meal demand."
-                    />
+                    <WardenMessPage />
                   </RoleShell>
                 }
               />
@@ -175,10 +181,7 @@ export function App() {
                 path="/warden/leaves"
                 element={
                   <RoleShell role="Warden">
-                    <ModuleShellPage
-                      title="Leave Review"
-                      description="Review pending student leave requests in submission order and view active leaves."
-                    />
+                    <WardenLeavesPage />
                   </RoleShell>
                 }
               />
@@ -186,10 +189,7 @@ export function App() {
                 path="/warden/routes"
                 element={
                   <RoleShell role="Warden">
-                    <ModuleShellPage
-                      title="Campus Routes"
-                      description="Maintain campus locations and calculate the shortest route to a hostel block."
-                    />
+                    <WardenRoutesPage />
                   </RoleShell>
                 }
               />
@@ -197,10 +197,7 @@ export function App() {
                 path="/warden/analytics"
                 element={
                   <RoleShell role="Warden">
-                    <ModuleShellPage
-                      title="Analytics & Reports"
-                      description="Inspect hostel-wide summaries and export formatted CSV reports."
-                    />
+                    <WardenAnalyticsPage />
                   </RoleShell>
                 }
               />

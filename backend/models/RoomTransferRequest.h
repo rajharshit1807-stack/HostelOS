@@ -5,6 +5,7 @@
 #include <ctime>
 #include <iostream>
 #include <string>
+#include "utils/DisplayFormat.h"
 
 // Represents a student room transfer request (Pending -> Approved / Rejected)
 class RoomTransferRequest {
@@ -31,18 +32,7 @@ private:
     }
 
     static std::string formatTimestamp(std::time_t ts) {
-        if (ts <= 0) {
-            return "N/A";
-        }
-        std::tm* info = std::localtime(&ts);
-        if (info == nullptr) {
-            return "N/A";
-        }
-        char buf[32];
-        if (std::strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M:%S", info) == 0) {
-            return "N/A";
-        }
-        return std::string(buf);
+        return DisplayFormat::formatDateTimeIST(ts);
     }
 
 public:

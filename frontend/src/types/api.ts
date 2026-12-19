@@ -250,3 +250,146 @@ export interface HostelOverviewDto {
   pendingLeaveRequests: number;
   studentsCurrentlyOnLeave: number;
 }
+
+export interface MealDemandSummaryDto {
+  mealDate: string;
+  meal: "Breakfast" | "Lunch" | "Dinner";
+  enabled: boolean;
+  finalized: boolean;
+  demandBasis: string;
+  eligibleResidents: number;
+  manualOptOuts: number;
+  leaveExclusions: number;
+  bothExcluded: number;
+  totalExcluded: number;
+  expectedCount: number;
+  cutoffAt: number;
+  cutoffAtUtc: string;
+  serviceAt: number;
+  serviceAtUtc: string;
+  finalisedAt: number;
+  finalisedAtUtc: string;
+}
+
+export interface MealCountRecordDto {
+  mealDate: string;
+  meal: "Breakfast" | "Lunch" | "Dinner";
+  finalCount: number;
+  demandBasis: string;
+  cutoffAt: number;
+  cutoffAtUtc: string;
+  finalisedAt: number;
+  finalisedAtUtc: string;
+}
+
+export interface RouteStepDto {
+  nodeId: string;
+  name: string;
+  type: string;
+  cumulativeDistanceMetres: number;
+}
+
+export interface ShortestPathResultDto {
+  success: boolean;
+  reachable: boolean;
+  sourceNodeId: string;
+  destinationNodeId: string;
+  totalDistanceMetres: number;
+  distanceUnit: string;
+  errorMessage: string;
+  path: RouteStepDto[];
+}
+
+export interface CategoryCountMetricDto {
+  category: string;
+  count: number;
+}
+
+export interface ComplaintAnalyticsDto {
+  generatedAt: number;
+  generatedAtUtc: string;
+  fromAt: number;
+  toAt: number;
+  categoryFilter: string;
+  priorityFilter: string;
+  blockFilter: string;
+  totalComplaints: number;
+  pendingComplaints: number;
+  inProgressComplaints: number;
+  resolvedComplaints: number;
+  escalatedOverdueComplaints: number;
+  p1Count: number;
+  p2Count: number;
+  p3Count: number;
+  p4Count: number;
+  categoryBreakdown: CategoryCountMetricDto[];
+  hasResolutionRate: boolean;
+  resolutionRatePercent: number | null;
+  resolutionRateDisplay: string;
+  reliableResolvedCount: number;
+  hasMeanResolutionMinutes: boolean;
+  meanResolutionMinutes: number | null;
+  meanResolutionDisplay: string;
+  hasOnTimeResolutionRate: boolean;
+  onTimeResolutionRatePercent: number | null;
+  onTimeResolutionDisplay: string;
+}
+
+export interface RoomAnalyticsDto {
+  generatedAt: number;
+  generatedAtUtc: string;
+  totalBlocks: number;
+  activeBlocks: number;
+  totalRooms: number;
+  activeRooms: number;
+  inactiveRooms: number;
+  totalActiveCapacity: number;
+  occupiedBeds: number;
+  availableBeds: number;
+  fullyOccupiedRooms: number;
+  partiallyOccupiedRooms: number;
+  vacantRooms: number;
+  hasOccupancyRate: boolean;
+  occupancyRatePercent: number | null;
+  occupancyRateDisplay: string;
+}
+
+export interface MealAnalyticsRowDto {
+  mealDate: string;
+  meal: "Breakfast" | "Lunch" | "Dinner";
+  enabled: boolean;
+  finalized: boolean;
+  demandBasis: string;
+  eligibleResidents: number;
+  expectedAttending: number;
+  manualOptOuts: number;
+  leaveExclusions: number;
+  bothExcluded: number;
+  totalExcluded: number;
+  hasParticipationRate: boolean;
+  participationRatePercent: number | null;
+  participationRateDisplay: string;
+}
+
+export interface MessAnalyticsDto {
+  generatedAt: number;
+  generatedAtUtc: string;
+  fromDate: string;
+  toDate: string;
+  note: string;
+  mealRows: MealAnalyticsRowDto[];
+}
+
+export interface LeaveAnalyticsDto {
+  generatedAt: number;
+  generatedAtUtc: string;
+  fromAt: number;
+  toAt: number;
+  totalRequests: number;
+  pendingRequests: number;
+  approvedRequests: number;
+  rejectedRequests: number;
+  cancelledRequests: number;
+  currentlyOnApprovedLeave: number;
+  upcomingApprovedLeaves: number;
+}

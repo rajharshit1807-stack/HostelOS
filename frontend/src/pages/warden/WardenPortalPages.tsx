@@ -1,3 +1,4 @@
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowRight,
@@ -9,8 +10,15 @@ import {
   Users,
   Utensils,
 } from "lucide-react";
-import { Card } from "../../components/ui";
+import { getHostelOverviewReport } from "../../api/analytics";
+import { getPrioritizedComplaints } from "../../api/complaints";
+import { listLeaves } from "../../api/leaves";
+import { getMealDemand } from "../../api/mess";
+import { listStudents } from "../../api/users";
+import { Badge, Card } from "../../components/ui";
 import { useAuth } from "../../context/AuthContext";
+import type { HostelOverviewDto, MealDemandSummaryDto } from "../../types/api";
+import { MEAL_TYPES, formatDateDisplayIST, getTodayDateIST } from "../../utils/format";
 
 const residentSections = [
   {
@@ -30,9 +38,9 @@ const residentSections = [
   {
     to: "/warden/leaves",
     title: "Leave Applications",
-    description: "Review pending leave applications in submission order and view scheduled absences.",
+    description: "Review pending leave applications in FIFO submission order and view scheduled absences.",
     icon: CalendarClock,
-    available: false,
+    available: true,
   },
 ];
 
@@ -47,23 +55,23 @@ const operationsSections = [
   {
     to: "/warden/mess",
     title: "Mess Operations",
-    description: "Edit weekly menus, set meal opt-out cutoffs, and view planned meal demand.",
+    description: "Edit weekly menus, set meal opt-out cutoffs, and view expected meals.",
     icon: Utensils,
-    available: false,
+    available: true,
   },
   {
     to: "/warden/routes",
     title: "Campus Routes",
-    description: "Maintain campus locations and find the shortest maintenance walking route.",
+    description: "Maintain campus locations and find the shortest walking route between buildings.",
     icon: MapPin,
-    available: false,
+    available: true,
   },
   {
     to: "/warden/analytics",
-    title: "Reports & CSV Exports",
-    description: "Review complaint resolution, room occupancy, mess demand, leave stats, and export CSVs.",
+    title: "Analytics & Reports",
+    description: "Review hostel occupancy, complaints, expected meal demand, leave counts, and download CSV reports.",
     icon: BarChart3,
-    available: false,
+    available: true,
   },
 ];
 
@@ -121,6 +129,37 @@ function SectionGroup({
 
 export function WardenOverviewPage() {
   const { user } = useAuth();
+  const todayIst = useMemo(() => getTodayDateIST(), []);
+
+  const [pendingStudents, setPendingStudents] = useState<number | null>(null);
+  const [activeComplaints, setActiveComplaints] = useState<number | null>(null);
+  const [pendingLeaves, setPendingLeaves] = useState<number | null>(null);
+  const [activeLeaves, setActiveLeaves] = useState<number | null>(null);
+  const [overview, setOverview] = useState<HostelOverviewDto | null>(null);
+  const [todayDemands, setTodayDemands] = useState<MealDemandSummaryDto[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      listStudents("pending").catch(() => null),
+      getPrioritizedComplaints().catch(() => null),
+      listLeaves({ scope: "pending" }).catch(() => null),
+      listLeaves({ scope: "active" }).catch(() => null),
+      getHostelOverviewReport().catch(() => null),
+      Promise.all(MEAL_TYPES.map((m) => getMealDemand(todayIst, m))).catch(() => []),
+    ]).then(([stuPending, cmpPrio, lvPending, lvActive, ovRes, mealRes]) => {
+      if (!active) return;
+      if (stuPending) setPendingStudents(stuPending.length);
+      if (cmpPrio) setActiveComplaints(cmpPrio.pending.length + cmpPrio.inProgress.length);
+      if (lvPending) setPendingLeaves(lvPending.length);
+      if (lvActive) setActiveLeaves(lvActive.length);
+      if (ovRes) setOverview(ovRes);
+      setTodayDemands(mealRes);
+    });
+    return () => {
+      active = false;
+    };
+  }, [todayIst]);
 
   return (
     <div className="space-y-6">
@@ -137,9 +176,93 @@ export function WardenOverviewPage() {
           to="/warden/profile"
           className="text-sm font-medium text-[var(--brand-primary)] hover:underline"
         >
-          Account & password settings
+          Account & password
         </Link>
       </section>
+
+      {/* Live Operational Snapshot */}
+      <section className="grid grid-cols-2 divide-y sm:grid-cols-5 sm:divide-x sm:divide-y-0 divide-[var(--border-subtle)] rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+        <Link to="/warden/users" className="px-4 py-3 hover:bg-[var(--bg-hover)]/60">
+          <p className="text-xs text-[var(--text-secondary)]">Pending Registrations</p>
+          <p className="mt-0.5 text-lg font-semibold text-[var(--text-heading)]">
+            {pendingStudents ?? "—"}
+          </p>
+        </Link>
+        <Link to="/warden/complaints" className="px-4 py-3 hover:bg-[var(--bg-hover)]/60">
+          <p className="text-xs text-[var(--text-secondary)]">Active Complaints</p>
+          <p className="mt-0.5 text-lg font-semibold text-[var(--text-heading)]">
+            {activeComplaints ?? "—"}
+          </p>
+        </Link>
+        <Link to="/warden/leaves" className="px-4 py-3 hover:bg-[var(--bg-hover)]/60">
+          <p className="text-xs text-[var(--text-secondary)]">Pending Leave Requests</p>
+          <p className="mt-0.5 text-lg font-semibold text-[var(--text-heading)]">
+            {pendingLeaves ?? "—"}
+          </p>
+        </Link>
+        <Link to="/warden/leaves" className="px-4 py-3 hover:bg-[var(--bg-hover)]/60">
+          <p className="text-xs text-[var(--text-secondary)]">Currently on Approved Leave</p>
+          <p className="mt-0.5 text-lg font-semibold text-[var(--text-heading)]">
+            {activeLeaves ?? "—"}
+          </p>
+        </Link>
+        <Link to="/warden/analytics" className="col-span-2 sm:col-span-1 px-4 py-3 hover:bg-[var(--bg-hover)]/60">
+          <p className="text-xs text-[var(--text-secondary)]">Bed Occupancy</p>
+          <p className="mt-0.5 text-lg font-semibold text-[var(--text-heading)]">
+            {overview ? overview.occupancyRateDisplay : "—"}
+          </p>
+          {overview && (
+            <p className="text-[11px] text-[var(--text-secondary)]">
+              {overview.occupiedBeds}/{overview.totalActiveBedCapacity} beds • View reports
+            </p>
+          )}
+        </Link>
+      </section>
+
+      {/* Today's Planned Meal Demand Snapshot */}
+      {todayDemands.length > 0 && (
+        <Card className="p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--border-subtle)]">
+            <div>
+              <h3 className="text-sm font-semibold text-[var(--text-heading)]">
+                Today&apos;s Expected Meals ({formatDateDisplayIST(todayIst)})
+              </h3>
+              <p className="text-xs text-[var(--text-secondary)]">
+                Estimates for meal planning rather than actual consumption.
+              </p>
+            </div>
+            <Link
+              to="/warden/mess"
+              className="text-xs font-medium text-[var(--brand-primary)] hover:underline"
+            >
+              Open Mess Operations
+            </Link>
+          </div>
+          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3 text-sm">
+            {todayDemands.map((d) => (
+              <div
+                key={d.meal}
+                className="flex items-center justify-between rounded-lg bg-[var(--bg-surface-muted)] px-3.5 py-2.5"
+              >
+                <div>
+                  <p className="font-medium text-[var(--text-heading)]">{d.meal}</p>
+                  <p className="text-xs text-[var(--text-secondary)]">
+                    {d.totalExcluded} not attending of {d.eligibleResidents}
+                  </p>
+                </div>
+                <div className="text-right">
+                  <p className="text-base font-semibold text-[var(--text-heading)]">
+                    {d.enabled ? d.expectedCount : "Off"}
+                  </p>
+                  <Badge variant={!d.enabled ? "neutral" : d.finalized ? "success" : "info"}>
+                    {!d.enabled ? "Disabled" : d.finalized ? "Finalized" : "Estimate"}
+                  </Badge>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <SectionGroup heading="Residents & Accommodation" items={residentSections} />

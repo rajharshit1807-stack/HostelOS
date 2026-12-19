@@ -1,5 +1,6 @@
 export { Button } from "./Button";
 export { Input } from "./Input";
+export { DateInput } from "./DateInput";
 export { Select, Textarea } from "./FormFields";
 export { Card, CardHeader } from "./Card";
 export { Badge, AlertBanner } from "./Feedback";

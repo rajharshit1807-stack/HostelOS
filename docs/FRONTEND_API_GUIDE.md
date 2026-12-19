@@ -137,7 +137,7 @@ export async function apiFetch(path, options = {}) {
 
 ### Rooms & Transfers
 - `GET /api/rooms?onlyAvailable=&block=&roomNumber=&minCapacity=` *(Student sees `RoomAvailabilityView` with no `occupantIds`; Warden sees `occupantIds`)*.
-- `GET /api/rooms/my` *(Student)* -> `{ hasRoom, roomDisplay, roomId, allocations, transfers }`.
+- `GET /api/rooms/my` *(Student)* -> `{ hasRoom, roomDisplay, roomId, blockNodeId, allocations, transfers }`. (`blockNodeId` is empty if unallocated or the hostel block is not linked to a campus location.)
 - `GET /api/blocks`, `POST /api/blocks`, `PATCH /api/blocks/:id/node`, `PATCH /api/blocks/:id/active` *(Warden)*.
 - `POST /api/rooms` — `{ blockId, roomNumber, capacity }` *(Warden + CSRF)*. `capacity` must be an integer in `1..6` (`1` Single Occupancy through `6` Six Sharing); `0`, negative, fractional, or `> 6` values return `400`.
 - `PATCH /api/rooms/:id` *(Warden + CSRF)* — requires **exactly one** editable field per request (`{ capacity }` in `1..6` and `>= occupiedCount`, OR `{ roomNumber }` OR `{ active }`) to prevent partial multi-field updates (`400` if 0 or >1 fields are sent).
@@ -147,11 +147,11 @@ export async function apiFetch(path, options = {}) {
 ### Mess Management
 - `GET /api/mess/menu?weekday=` *(Auth)* -> `{ timezone: "Asia/Kolkata", timezoneOffsetMinutes: 330, menu, deadlines }`.
 - `PUT /api/mess/menu` *(Warden + CSRF)* — `{ weekday, meal, menuText, enabled }`.
-- `PUT /api/mess/deadlines` *(Warden + CSRF)* — `{ meal, cutoffTime, dayOffset, serviceTime }`.
+- `PUT /api/mess/deadlines` *(Warden + CSRF)* — `{ meal, cutoffTime, dayOffset, serviceTime }` (`dayOffset` must be `-1` previous day or `0` same day; cutoff must strictly precede service time).
 - `GET /api/mess/preferences` *(Student)* -> own `MealPreference[]`.
 - `PUT /api/mess/preferences` *(Student + CSRF)* — `{ mealDate: "YYYY-MM-DD", meal, attending: boolean }`.
   - Also available: `POST /api/mess/preferences/opt-out` and `DELETE /api/mess/preferences/opt-out`.
-- `GET /api/mess/demand?date=YYYY-MM-DD&meal=Breakfast|Lunch|Dinner` *(Warden)* -> displays `summary.demandBasis` so UI never labels planned counts as actual food consumption.
+- `GET /api/mess/demand?date=YYYY-MM-DD&meal=Breakfast|Lunch|Dinner` *(Warden)* -> displays `summary.demandBasis` so UI never labels planned counts as actual food consumption. Note: hostel block filtering is not supported on this endpoint.
 - `GET /api/mess/counts?fromDate=&toDate=&meal=&format=json|csv` *(Warden)*.
 
 ### Leave Management
@@ -162,17 +162,25 @@ export async function apiFetch(path, options = {}) {
 - `DELETE /api/leaves/:id` *(Student + CSRF)* — cancels Pending leave.
 - `PATCH /api/leaves/:id/decision` *(Warden + CSRF)* — `{ approve: boolean, note }`.
 
-### Campus Route Optimization (Warden Only)
-- `GET /api/campus` -> `{ nodes, edges }`.
-- `POST /api/campus/nodes`, `PATCH /api/campus/nodes/:id`, `DELETE /api/campus/nodes/:id` *(CSRF)*.
-- `POST /api/campus/edges`, `PATCH /api/campus/edges`, `DELETE /api/campus/edges` *(CSRF)*.
-- `GET /api/routes?from=<nodeId>&to=<nodeId>` -> `{ route: { reachable, totalDistanceMetres, path } }`.
-- `GET /api/routes/complaint/:complaintId?from=<nodeId>`.
+### Campus Route Optimization (Read: Student & Warden; Write & Complaint Route: Warden Only)
+- `GET /api/campus` *(Authenticated Student or Warden)* -> `{ nodes, edges }` (read-only campus locations and pathways; no private student or complaint data).
+- `POST /api/campus/nodes`, `PATCH /api/campus/nodes/:id`, `DELETE /api/campus/nodes/:id` *(Warden + CSRF)*.
+- `POST /api/campus/edges`, `PATCH /api/campus/edges`, `DELETE /api/campus/edges` *(Warden + CSRF)*.
+- `GET /api/routes?from=<nodeId>&to=<nodeId>` *(Authenticated Student or Warden)* -> `{ route: { reachable, totalDistanceMetres, path } }`.
+- `GET /api/routes/complaint/:complaintId?from=<nodeId>` *(Warden only)*.
 
 ### Analytics & CSV Exports (Warden Only)
 - `GET /api/reports/overview`
-- `GET /api/reports/complaints?fromAt=&toAt=&category=&priority=&block=`
-- `GET /api/reports/rooms`
+- `GET /api/reports/complaints?fromAt=&toAt=&category=&priority=&block=` *(returns aggregated counts — no daily complaint trend time-series)*
+- `GET /api/reports/rooms` *(overall counts; block-wise breakdown is computed client-side from Warden-only `GET /api/blocks` + `GET /api/rooms`)*
 - `GET /api/reports/mess?fromDate=YYYY-MM-DD&toDate=YYYY-MM-DD` — both `fromDate` and `toDate` are required, and the inclusive range cannot exceed `366` days (`400` if missing, inverted, or >366 days).
-- `GET /api/reports/leaves?fromAt=&toAt=`
-- `GET /api/reports/export/:type` (`type` in `overview|complaints|rooms|mess|leaves`) -> `200 text/csv` download attachment (`type=mess` requires valid `fromDate` and `toDate` covering at most `366` inclusive days). Always render `*Display` / `"N/A"` whenever `*Percent === null` or `has* === false`.
+- `GET /api/reports/leaves?fromAt=&toAt=` *(returns aggregated counts — no daily leave application trend time-series)*
+- `GET /api/reports/export/:type` (`type` in `overview|complaints|rooms|mess|leaves`) -> `200 text/csv` download attachment (`type=mess` requires valid `fromDate` and `toDate` covering at most `366` inclusive days). Always render `*Display` / `"N/A"` whenever `*Percent === null` or `has* === false`. Machine-readable CSV headers/values follow the backend export contracts.
+
+### Standardized Presentation Date & Time Format (Frontend & Console)
+Internal API payloads and CSV storage retain canonical ISO-8601 (`YYYY-MM-DD`) and Unix epoch seconds. All user-facing presentation (including future Phase 3D Analytics & Reports) must use centralized `frontend/src/utils/format.ts` (and `backend/utils/DisplayFormat.h` for console output) in `Asia/Kolkata` (IST):
+- **Date**: `DD-MM-YYYY` (e.g. `19-12-2026`)
+- **Time**: `hh:mm AM/PM` (e.g. `06:00 PM`, two-digit hour, uppercase AM/PM)
+- **Date & Time**: `DD-MM-YYYY, hh:mm AM/PM` (e.g. `19-12-2026, 06:00 PM`)
+- **Date Range**: `DD-MM-YYYY to DD-MM-YYYY`
+- **Date Inputs**: Always use the shared `DateInput` component (`frontend/src/components/ui/DateInput.tsx`) so visible inputs display `DD-MM-YYYY` regardless of browser locale while emitting canonical `YYYY-MM-DD`.

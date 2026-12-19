@@ -420,8 +420,27 @@ int main() {
             assert(sendHttpRequest(port1, "GET", "/api/users", "", s1Cookie).statusCode == 403);
             assert(sendHttpRequest(port1, "GET", "/api/students", "", s1Cookie).statusCode == 403);
             assert(sendHttpRequest(port1, "GET", "/api/blocks", "", s1Cookie).statusCode == 403);
-            assert(sendHttpRequest(port1, "GET", "/api/campus", "", s1Cookie).statusCode == 403);
-            assert(sendHttpRequest(port1, "GET", "/api/routes?from=NOD-101&to=NOD-102", "", s1Cookie).statusCode == 403);
+            // Unauthenticated campus read endpoints must return 401
+            assert(sendHttpRequest(port1, "GET", "/api/campus").statusCode == 401);
+            assert(sendHttpRequest(port1, "GET", "/api/routes?from=NOD-101&to=NOD-102").statusCode == 401);
+            // Authenticated Student has read-only access to /api/campus, but zero write access
+            assert(sendHttpRequest(port1, "GET", "/api/campus", "", s1Cookie).statusCode == 200);
+            assert(sendHttpRequest(port1, "POST", "/api/campus/nodes",
+                                   "{\"name\":\"Blocked\",\"type\":\"Other\"}",
+                                   s1Cookie, s1Csrf, s1Csrf).statusCode == 403);
+            assert(sendHttpRequest(port1, "PATCH", "/api/campus/nodes/NODE-101",
+                                   "{\"name\":\"Blocked\",\"type\":\"Other\"}",
+                                   s1Cookie, s1Csrf, s1Csrf).statusCode == 403);
+            assert(sendHttpRequest(port1, "DELETE", "/api/campus/nodes/NODE-101",
+                                   "", s1Cookie, s1Csrf, s1Csrf).statusCode == 403);
+            assert(sendHttpRequest(port1, "POST", "/api/campus/edges",
+                                   "{\"fromNodeId\":\"NODE-101\",\"toNodeId\":\"NODE-102\",\"distanceMetres\":100}",
+                                   s1Cookie, s1Csrf, s1Csrf).statusCode == 403);
+            assert(sendHttpRequest(port1, "PATCH", "/api/campus/edges",
+                                   "{\"fromNodeId\":\"NODE-101\",\"toNodeId\":\"NODE-102\",\"distanceMetres\":100}",
+                                   s1Cookie, s1Csrf, s1Csrf).statusCode == 403);
+            assert(sendHttpRequest(port1, "DELETE", "/api/campus/edges?from=NODE-101&to=NODE-102",
+                                   "", s1Cookie, s1Csrf, s1Csrf).statusCode == 403);
             assert(sendHttpRequest(port1, "GET", "/api/reports/overview", "", s1Cookie).statusCode == 403);
             assert(sendHttpRequest(port1, "GET", "/api/reports/export/overview", "", s1Cookie).statusCode == 403);
 
@@ -589,6 +608,31 @@ int main() {
             assert(routeRes.statusCode == 200);
             auto rj = parseJsonAssert(routeRes.body);
             assert(rj["route"]["reachable"].b() && rj["route"]["totalDistanceMetres"].i() == 320);
+
+            // Student can calculate shortest route between two campus locations (read-only),
+            // but complaint-specific routing remains strictly Warden-only (403)
+            auto stuRouteRes = sendHttpRequest(port1, "GET",
+                                               "/api/routes?from=" + id1 + "&to=" + id2, "", s1Cookie);
+            assert(stuRouteRes.statusCode == 200);
+            auto srj = parseJsonAssert(stuRouteRes.body);
+            assert(srj["route"]["reachable"].b() && srj["route"]["totalDistanceMetres"].i() == 320);
+            assert(sendHttpRequest(port1, "GET",
+                                   "/api/routes/complaint/" + cmp1 + "?from=" + id1, "", s1Cookie).statusCode == 403);
+
+            // Both allocated students (in blkId linked to id2) receive blockNodeId == id2; unlinking clears it
+            auto myRoom1 = sendHttpRequest(port1, "GET", "/api/rooms/my", "", s1Cookie);
+            assert(myRoom1.statusCode == 200);
+            assert(std::string(parseJsonAssert(myRoom1.body)["blockNodeId"].s()) == id2);
+            auto myRoom2 = sendHttpRequest(port1, "GET", "/api/rooms/my", "", s2Cookie);
+            assert(myRoom2.statusCode == 200);
+            assert(std::string(parseJsonAssert(myRoom2.body)["blockNodeId"].s()) == id2);
+            assert(sendHttpRequest(port1, "PATCH", "/api/blocks/" + blkId + "/node",
+                                   "{\"nodeId\":\"\"}", wrdCookie, wrdCsrf, wrdCsrf).statusCode == 200);
+            auto myRoomUnlinked = sendHttpRequest(port1, "GET", "/api/rooms/my", "", s1Cookie);
+            assert(myRoomUnlinked.statusCode == 200);
+            assert(std::string(parseJsonAssert(myRoomUnlinked.body)["blockNodeId"].s()).empty());
+            assert(sendHttpRequest(port1, "PATCH", "/api/blocks/" + blkId + "/node",
+                                   "{\"nodeId\":\"" + id2 + "\"}", wrdCookie, wrdCsrf, wrdCsrf).statusCode == 200);
 
             auto ovRes = sendHttpRequest(port1, "GET", "/api/reports/overview", "", wrdCookie);
             assert(ovRes.statusCode == 200);

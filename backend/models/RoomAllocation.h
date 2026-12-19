@@ -5,6 +5,7 @@
 #include <ctime>
 #include <iostream>
 #include <string>
+#include "utils/DisplayFormat.h"
 
 // Represents a student's room allocation record (active when endAt == 0)
 class RoomAllocation {
@@ -26,18 +27,7 @@ private:
     }
 
     static std::string formatTimestamp(std::time_t ts) {
-        if (ts <= 0) {
-            return "Active (Present)";
-        }
-        std::tm* info = std::localtime(&ts);
-        if (info == nullptr) {
-            return "N/A";
-        }
-        char buf[32];
-        if (std::strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M:%S", info) == 0) {
-            return "N/A";
-        }
-        return std::string(buf);
+        return DisplayFormat::formatDateTimeIST(ts, "Active (Present)");
     }
 
 public:

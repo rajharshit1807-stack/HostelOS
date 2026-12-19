@@ -651,6 +651,30 @@ BackendStatus HostelBackend::getOwnActiveRoomDisplay(const std::string& token,
     return {true, 200, ""};
 }
 
+BackendStatus HostelBackend::getOwnActiveRoomBlockNodeId(const std::string& token,
+                                                         std::string& outBlockNodeId,
+                                                         std::time_t now) const {
+    std::lock_guard<std::recursive_mutex> lock(stateMutex);
+    outBlockNodeId.clear();
+    AuthSession session;
+    BackendStatus authSt = requireAuthenticated(token, "Student", session, now);
+    if (!authSt.ok) return authSt;
+
+    std::string display, roomId;
+    if (!roomMgr.getStudentActiveRoomDisplay(session.studentId, display, roomId) || roomId.empty()) {
+        return {true, 200, ""};
+    }
+    Room room;
+    if (!roomMgr.findRoomForWarden(roomId, room)) {
+        return {true, 200, ""};
+    }
+    HostelBlock block;
+    if (roomMgr.findBlockById(room.getBlockId(), block)) {
+        outBlockNodeId = block.getNodeId();
+    }
+    return {true, 200, ""};
+}
+
 BackendStatus HostelBackend::getOwnRoomHistory(const std::string& token,
                                                std::vector<RoomAllocation>& outAllocations,
                                                std::vector<RoomTransferRequest>& outTransfers,
@@ -1215,7 +1239,7 @@ BackendStatus HostelBackend::getScheduledActiveLeaves(const std::string& token,
     return {true, 200, ""};
 }
 
-// ================= 6. CAMPUS ROUTE OPTIMIZATION (WARDEN ONLY) =================
+// ================= 6. CAMPUS ROUTE OPTIMIZATION (READ: AUTHENTICATED; WRITE/COMPLAINT: WARDEN ONLY) =================
 
 BackendStatus HostelBackend::addCampusNode(const std::string& token,
                                            const std::string& name,
@@ -1325,12 +1349,12 @@ BackendStatus HostelBackend::getCampusGraph(const std::string& token,
     outNodes.clear();
     outEdges.clear();
     AuthSession session;
-    BackendStatus authSt = requireAuthenticated(token, "Warden", session, now);
+    BackendStatus authSt = requireAuthenticated(token, "", session, now);
     if (!authSt.ok) return authSt;
 
     std::string err;
-    if (!routeMgr.getAllNodes(session.userId, outNodes, err) ||
-        !routeMgr.getAllEdges(session.userId, outEdges, err)) {
+    if (!routeMgr.getPublicNodes(outNodes, err) ||
+        !routeMgr.getPublicEdges(outEdges, err)) {
         return {false, classifyErrorStatus(err), err};
     }
     return {true, 200, ""};
@@ -1344,10 +1368,10 @@ BackendStatus HostelBackend::findShortestRoute(const std::string& token,
     std::lock_guard<std::recursive_mutex> lock(stateMutex);
     outRoute = ShortestPathResult{};
     AuthSession session;
-    BackendStatus authSt = requireAuthenticated(token, "Warden", session, now);
+    BackendStatus authSt = requireAuthenticated(token, "", session, now);
     if (!authSt.ok) return authSt;
 
-    outRoute = routeMgr.findShortestRoute(session.userId, sourceNodeId, destinationNodeId);
+    outRoute = routeMgr.findPublicShortestRoute(sourceNodeId, destinationNodeId);
     if (!outRoute.success) {
         return {false, classifyErrorStatus(outRoute.errorMessage), outRoute.errorMessage};
     }

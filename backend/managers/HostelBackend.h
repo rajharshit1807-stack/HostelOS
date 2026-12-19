@@ -212,6 +212,10 @@ public:
                                           std::string& outRoomId,
                                           std::time_t now = std::time(nullptr)) const;
 
+    BackendStatus getOwnActiveRoomBlockNodeId(const std::string& token,
+                                              std::string& outBlockNodeId,
+                                              std::time_t now = std::time(nullptr)) const;
+
     BackendStatus getOwnRoomHistory(const std::string& token,
                                     std::vector<RoomAllocation>& outAllocations,
                                     std::vector<RoomTransferRequest>& outTransfers,
@@ -393,7 +397,7 @@ public:
                                            std::vector<LeaveRequest>& outLeaves,
                                            std::time_t now = std::time(nullptr)) const;
 
-    // ================= 6. CAMPUS ROUTE OPTIMIZATION (WARDEN ONLY) =================
+    // ================= 6. CAMPUS ROUTE OPTIMIZATION (READ: AUTHENTICATED; WRITE/COMPLAINT: WARDEN ONLY) =================
     BackendStatus addCampusNode(const std::string& token,
                                 const std::string& name,
                                 const std::string& type,

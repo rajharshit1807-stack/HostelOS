@@ -995,10 +995,14 @@ void HostelApiServer::registerRoomRoutes() {
             return errRes;
         }
         bool hasRoom = false;
-        std::string roomDisplay, roomId;
+        std::string roomDisplay, roomId, blockNodeId;
         BackendStatus st = backend.getOwnActiveRoomDisplay(token, hasRoom, roomDisplay, roomId, now);
         if (!st.ok) {
             return makeBackendErrorResponse(st);
+        }
+        BackendStatus nodeSt = backend.getOwnActiveRoomBlockNodeId(token, blockNodeId, now);
+        if (!nodeSt.ok) {
+            return makeBackendErrorResponse(nodeSt);
         }
         std::vector<RoomAllocation> allocs;
         std::vector<RoomTransferRequest> trfs;
@@ -1015,6 +1019,7 @@ void HostelApiServer::registerRoomRoutes() {
         resBody["hasRoom"] = hasRoom;
         resBody["roomDisplay"] = roomDisplay;
         resBody["roomId"] = roomId;
+        resBody["blockNodeId"] = blockNodeId;
         resBody["allocations"] = std::move(allocArr);
         resBody["transfers"] = std::move(trfArr);
         return makeJsonResponse(200, resBody);
@@ -1768,7 +1773,7 @@ void HostelApiServer::registerLeaveRoutes() {
 }
 
 // =========================================================================
-// 6. CAMPUS ROUTE OPTIMIZATION ROUTES (WARDEN ONLY)
+// 6. CAMPUS ROUTE OPTIMIZATION ROUTES (READ: AUTH; WRITE/COMPLAINT: WARDEN)
 // =========================================================================
 
 void HostelApiServer::registerCampusRoutes() {
@@ -1777,7 +1782,7 @@ void HostelApiServer::registerCampusRoutes() {
         AuthSession session;
         crow::response errRes;
         const std::time_t now = currentTime();
-        if (!auth.authenticate(req, "Warden", false, token, session, errRes, now)) {
+        if (!auth.authenticate(req, "", false, token, session, errRes, now)) {
             return errRes;
         }
         std::vector<CampusNode> nodes;
@@ -1974,7 +1979,7 @@ void HostelApiServer::registerCampusRoutes() {
         AuthSession session;
         crow::response errRes;
         const std::time_t now = currentTime();
-        if (!auth.authenticate(req, "Warden", false, token, session, errRes, now)) {
+        if (!auth.authenticate(req, "", false, token, session, errRes, now)) {
             return errRes;
         }
         const std::string fromId = req.url_params.get("from") ? trimCopy(req.url_params.get("from")) : "";

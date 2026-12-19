@@ -125,7 +125,7 @@ P1 requires immediate attention; the one-hour target is not permission to wait. 
 
 - ROUTE-01: Warden configures campus locations (maintenance office, hostel blocks, junctions) and weighted connections. Use unique node IDs and positive distances in metres; default graph undirected. Link blocks to nodes. Provide a small fictional sample campus, not an assumed real map.
 - ROUTE-02: Implement Dijkstra in C++ using adjacency lists and a min-priority queue. Return shortest distance and ordered node path from maintenance office (or chosen source) to complaint block. Handle unreachable destinations, invalid nodes and source=destination.
-- ROUTE-03: Warden views route as text and optionally a simple schematic; can communicate it offline. No staff tracking, GPS, or claims of real-time navigation. Persist graph changes and validate edges before saving.
+- ROUTE-03: Wardens and authenticated approved Students may view shortest routes as text and a simple schematic diagram; graph configuration and complaint-specific maintenance routing remain strictly Warden-only. No staff tracking, GPS, or claims of real-time navigation. Persist graph changes and validate edges before saving.
 
 ### 6.6 User management and authentication (USER)
 
@@ -150,7 +150,7 @@ Warden-only dashboard, calculated from persisted data. Date/block/category/prior
 | Meal demand | Planned/finalised counts by meal and date |
 | Leave statistics | Counts by status and selected application date range |
 
-Show N/A when denominator is zero. Clearly label time windows, snapshot metrics versus historical cohorts, and units. Export filtered reports to CSV with headers, correct escaping and spreadsheet formula-injection protection. No individual staff performance or student satisfaction metrics. Charts may use a lightweight library if needed, but must use API data.
+Show N/A when denominator is zero. Clearly label time windows, snapshot metrics versus historical cohorts, and units. Export filtered reports to CSV with headers, correct escaping and spreadsheet formula-injection protection. No individual staff performance or student satisfaction metrics. Charts use lightweight, theme-aware components driven strictly by API data (note: complaint and leave endpoints provide aggregated cohort summaries rather than daily trend time-series, and block-wise occupancy is composed from live blocks and rooms endpoints).
 
 ## 7. Architecture and technology
 
@@ -263,8 +263,8 @@ Endpoint names are proposed; implement only after corresponding managers pass te
 | GET /api/mess/preferences; PUT /api/mess/preferences | Own dated meal preferences |
 | GET /api/mess/counts; PUT /api/mess/deadlines | Warden demand/configuration |
 | GET /api/leaves; POST /api/leaves; PATCH /api/leaves/:id | Role-checked leave workflow |
-| GET /api/campus; PUT /api/campus | Warden graph view/configuration |
-| GET /api/routes?from=...&to=... | Warden shortest path |
+| GET /api/campus; PUT /api/campus | Read-only graph view (authenticated Student & Warden); configuration (Warden only) |
+| GET /api/routes?from=...&to=... | Shortest path query (authenticated Student & Warden) |
 | GET /api/reports/summary; GET /api/reports/export | Warden metrics/CSV download |
 | GET /api/settings; PATCH /api/settings | Warden configuration |
 

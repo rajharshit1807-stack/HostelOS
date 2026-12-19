@@ -7,6 +7,7 @@
 #include <vector>
 #include "managers/HostelBackend.h"
 #include "storage/CsvUtils.h"
+#include "utils/DisplayFormat.h"
 
 using namespace std;
 
@@ -368,7 +369,7 @@ void runStudentMessSubmenu(HostelBackend& backend, const string& token, bool& re
             if (!st.ok) { cout << "Failed: " << st.message << "\n"; continue; }
             if (prefs.empty()) cout << "No meal preferences recorded.\n";
             for (const auto& p : prefs) {
-                cout << p.getMealDate() << " | " << p.getMeal()
+                cout << DisplayFormat::formatIsoDateToDisplay(p.getMealDate()) << " | " << p.getMeal()
                      << " | " << (p.isAttending() ? "Attending" : "Opted Out") << "\n";
             }
         } else {

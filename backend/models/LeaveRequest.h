@@ -6,6 +6,7 @@
 #include <iostream>
 #include <string>
 #include "storage/CsvUtils.h"
+#include "utils/DisplayFormat.h"
 
 // Represents a student leave request strictly matching PRD v2.0 leave_requests.csv:
 // leaveId,studentId,departureAt,returnAt,reason,status,createdAt,updatedAt,decidedAt,decidedBy,decisionNote
@@ -248,12 +249,12 @@ public:
         }
         std::cout << leaveId << " | Student: " << studentId
                   << " | Status: " << status
-                  << " | Departure(UTC): " << CsvUtils::formatIsoUtc(departureAt)
-                  << " | Return(UTC): " << CsvUtils::formatIsoUtc(returnAt)
+                  << " | Departure(IST): " << DisplayFormat::formatDateTimeIST(departureAt)
+                  << " | Return(IST): " << DisplayFormat::formatDateTimeIST(returnAt)
                   << " | Reason: " << reason;
         if (decidedAt > 0) {
             std::cout << " | DecidedBy: " << decidedBy
-                      << " | At: " << CsvUtils::formatIsoUtc(decidedAt);
+                      << " | At(IST): " << DisplayFormat::formatDateTimeIST(decidedAt);
             if (!decisionNote.empty()) {
                 std::cout << " | Note: " << decisionNote;
             }
