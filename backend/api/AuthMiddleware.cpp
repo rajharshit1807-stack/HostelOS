@@ -78,13 +78,51 @@ std::string AuthMiddleware::extractCookie(const crow::request& req, const std::s
     return "";
 }
 
+void AuthMiddleware::pruneExpiredCsrfTokens(std::time_t now) {
+    // Copy candidate keys while holding csrfMutex, then validate outside the lock
+    // to prevent any lock-order inversion with HostelBackend::stateMutex.
+    std::vector<std::string> candidates;
+    {
+        std::lock_guard<std::mutex> lock(csrfMutex);
+        if (csrfBySession.empty()) {
+            return;
+        }
+        candidates.reserve(csrfBySession.size());
+        for (const auto& entry : csrfBySession) {
+            candidates.push_back(entry.first);
+        }
+    }
+
+    std::vector<std::string> expired;
+    for (const std::string& candidate : candidates) {
+        AuthSession dummy;
+        if (!backend.validateSession(candidate, dummy, now).ok) {
+            expired.push_back(candidate);
+        }
+    }
+
+    if (!expired.empty()) {
+        std::lock_guard<std::mutex> lock(csrfMutex);
+        for (const std::string& key : expired) {
+            csrfBySession.erase(key);
+        }
+    }
+}
+
+std::size_t AuthMiddleware::csrfTokenCountForTesting() {
+    std::lock_guard<std::mutex> lock(csrfMutex);
+    return csrfBySession.size();
+}
+
 bool AuthMiddleware::issueCsrfForSession(const std::string& sessionToken,
                                          std::string& outCsrfToken,
-                                         std::string& outError) {
+                                         std::string& outError,
+                                         std::time_t now) {
     if (sessionToken.empty()) {
         outError = "Cannot issue CSRF token without a valid session.";
         return false;
     }
+    pruneExpiredCsrfTokens(now);
     std::string token;
     if (!PasswordHasher::generateSessionToken(token, outError)) {
         return false;

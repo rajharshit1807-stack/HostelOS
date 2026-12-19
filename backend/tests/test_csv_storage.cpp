@@ -4,6 +4,7 @@
 #include <fstream>
 #include <iostream>
 #include <string>
+#include <thread>
 #include <vector>
 #include "storage/CsvUtils.h"
 #include "storage/ComplaintRepository.h"
@@ -248,6 +249,31 @@ int main() {
     assert(rNextCmp == 1010 && rNextEvt == 1020);
 
     fs::remove_all(testDir, ec);
+
+    // Regression H-1: thread-safe concurrent CsvUtils::formatIsoUtc()
+    {
+        const std::vector<std::pair<std::time_t, std::string>> samples = {
+            {1704067200, "2024-01-01T00:00:00Z"},
+            {1735689599, "2024-12-31T23:59:59Z"},
+            {1797638400, "2026-12-19T00:00:00Z"},
+            {1797686542, "2026-12-19T13:22:22Z"}
+        };
+        assert(CsvUtils::formatIsoUtc(0).empty());
+        assert(CsvUtils::formatIsoUtc(-10).empty());
+        std::vector<std::thread> workers;
+        for (int w = 0; w < 8; ++w) {
+            workers.emplace_back([&, w]() {
+                for (int iter = 0; iter < 1500; ++iter) {
+                    const auto& item = samples[(static_cast<std::size_t>(w + iter)) % samples.size()];
+                    assert(CsvUtils::formatIsoUtc(item.first) == item.second);
+                }
+            });
+        }
+        for (std::thread& th : workers) {
+            th.join();
+        }
+    }
+
     std::cout << "ALL_CSV_STORAGE_TESTS_PASSED\n";
     return 0;
 }

@@ -279,21 +279,3 @@ export function StudentDashboardPage() {
     </div>
   );
 }
-
-export function ModuleShellPage({
-  title,
-  description,
-}: {
-  title: string;
-  description: string;
-}) {
-  return (
-    <Card className="max-w-2xl">
-      <h2 className="text-lg font-semibold text-[var(--text-heading)]">{title}</h2>
-      <p className="mt-1.5 text-sm text-[var(--text-secondary)]">{description}</p>
-      <div className="mt-5 rounded-lg border border-dashed border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-4 py-6 text-sm text-[var(--text-secondary)]">
-        Coming soon. This section will connect to your live hostel records once enabled.
-      </div>
-    </Card>
-  );
-}

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "./components/layout/AppShell";
 import { LoadingIndicator } from "./components/ui";
@@ -6,29 +6,61 @@ import { AuthProvider, useAuth } from "./context/AuthContext";
 import { ThemeProvider } from "./context/ThemeContext";
 import { ToastProvider } from "./context/ToastContext";
 import { LoginPage } from "./pages/auth/LoginPage";
-import { ProfilePage } from "./pages/auth/ProfilePage";
 import { RegisterPage } from "./pages/auth/RegisterPage";
 import {
   BackendUnavailablePage,
   NotFoundPage,
   RegistrationPendingPage,
 } from "./pages/auth/StatusPages";
-import { StudentDashboardPage } from "./pages/student/StudentPortalPages";
-import { StudentComplaintsPage } from "./pages/student/StudentComplaintsPage";
-import { StudentLeavesPage } from "./pages/student/StudentLeavesPage";
-import { StudentMessPage } from "./pages/student/StudentMessPage";
-import { StudentNavigationPage } from "./pages/student/StudentNavigationPage";
-import { StudentRoomPage } from "./pages/student/StudentRoomPage";
-import { WardenAnalyticsPage } from "./pages/warden/WardenAnalyticsPage";
-import { WardenComplaintsPage } from "./pages/warden/WardenComplaintsPage";
-import { WardenLeavesPage } from "./pages/warden/WardenLeavesPage";
-import { WardenMessPage } from "./pages/warden/WardenMessPage";
-import { WardenOverviewPage } from "./pages/warden/WardenPortalPages";
-import { WardenRoomsPage } from "./pages/warden/WardenRoomsPage";
-import { WardenRoutesPage } from "./pages/warden/WardenRoutesPage";
-import { WardenUsersPage } from "./pages/warden/WardenUsersPage";
 import { homeRouteForRole, ProtectedRoute, PublicOnlyRoute } from "./routes/ProtectedRoute";
 import type { UserRole } from "./types/api";
+
+// Route-level code splitting so Students do not download Warden operational/analytics bundles
+const ProfilePage = lazy(() =>
+  import("./pages/auth/ProfilePage").then((m) => ({ default: m.ProfilePage }))
+);
+const StudentDashboardPage = lazy(() =>
+  import("./pages/student/StudentPortalPages").then((m) => ({ default: m.StudentDashboardPage }))
+);
+const StudentComplaintsPage = lazy(() =>
+  import("./pages/student/StudentComplaintsPage").then((m) => ({ default: m.StudentComplaintsPage }))
+);
+const StudentRoomPage = lazy(() =>
+  import("./pages/student/StudentRoomPage").then((m) => ({ default: m.StudentRoomPage }))
+);
+const StudentMessPage = lazy(() =>
+  import("./pages/student/StudentMessPage").then((m) => ({ default: m.StudentMessPage }))
+);
+const StudentLeavesPage = lazy(() =>
+  import("./pages/student/StudentLeavesPage").then((m) => ({ default: m.StudentLeavesPage }))
+);
+const StudentNavigationPage = lazy(() =>
+  import("./pages/student/StudentNavigationPage").then((m) => ({ default: m.StudentNavigationPage }))
+);
+const WardenOverviewPage = lazy(() =>
+  import("./pages/warden/WardenPortalPages").then((m) => ({ default: m.WardenOverviewPage }))
+);
+const WardenUsersPage = lazy(() =>
+  import("./pages/warden/WardenUsersPage").then((m) => ({ default: m.WardenUsersPage }))
+);
+const WardenComplaintsPage = lazy(() =>
+  import("./pages/warden/WardenComplaintsPage").then((m) => ({ default: m.WardenComplaintsPage }))
+);
+const WardenRoomsPage = lazy(() =>
+  import("./pages/warden/WardenRoomsPage").then((m) => ({ default: m.WardenRoomsPage }))
+);
+const WardenMessPage = lazy(() =>
+  import("./pages/warden/WardenMessPage").then((m) => ({ default: m.WardenMessPage }))
+);
+const WardenLeavesPage = lazy(() =>
+  import("./pages/warden/WardenLeavesPage").then((m) => ({ default: m.WardenLeavesPage }))
+);
+const WardenRoutesPage = lazy(() =>
+  import("./pages/warden/WardenRoutesPage").then((m) => ({ default: m.WardenRoutesPage }))
+);
+const WardenAnalyticsPage = lazy(() =>
+  import("./pages/warden/WardenAnalyticsPage").then((m) => ({ default: m.WardenAnalyticsPage }))
+);
 
 function RootRedirect() {
   const { status, user } = useAuth();
@@ -47,7 +79,11 @@ function RootRedirect() {
 function RoleShell({ role, children }: { role: UserRole; children: ReactNode }) {
   return (
     <ProtectedRoute allowedRoles={[role]}>
-      <AppShell>{children}</AppShell>
+      <AppShell>
+        <Suspense fallback={<LoadingIndicator label="Loading page..." />}>
+          {children}
+        </Suspense>
+      </AppShell>
     </ProtectedRoute>
   );
 }

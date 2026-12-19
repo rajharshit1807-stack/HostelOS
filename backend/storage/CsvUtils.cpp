@@ -315,12 +315,18 @@ std::string formatIsoUtc(std::time_t timestamp) {
     if (timestamp <= 0) {
         return "";
     }
-    std::tm* utcTm = std::gmtime(&timestamp);
-    if (utcTm == nullptr) {
+    std::tm utcTm{};
+#ifdef _WIN32
+    if (gmtime_s(&utcTm, &timestamp) != 0) {
         return "";
     }
+#else
+    if (gmtime_r(&timestamp, &utcTm) == nullptr) {
+        return "";
+    }
+#endif
     char buffer[24];
-    if (std::strftime(buffer, sizeof(buffer), "%Y-%m-%dT%H:%M:%SZ", utcTm) == 0) {
+    if (std::strftime(buffer, sizeof(buffer), "%Y-%m-%dT%H:%M:%SZ", &utcTm) == 0) {
         return "";
     }
     return std::string(buffer);

@@ -248,7 +248,7 @@ export function StudentMessPage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           {MEAL_TYPES.map((meal) => {
             const slot = menuLookup.get(`${selectedWeekday}|${meal}`);
             const dl = deadlineLookup.get(meal);
@@ -289,7 +289,7 @@ export function StudentMessPage() {
                 className="flex flex-col justify-between rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-3"
               >
                 <div className="space-y-2">
-                  <div className="flex items-start justify-between gap-2">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
                       <h4 className="text-base font-semibold text-[var(--text-heading)]">{meal}</h4>
                       <p className="text-xs text-[var(--text-secondary)]">
@@ -326,7 +326,7 @@ export function StudentMessPage() {
                   </div>
                 </div>
 
-                <div className="flex gap-2 pt-1">
+                <div className="flex flex-wrap gap-2 pt-1">
                   <Button
                     size="sm"
                     variant={!isSkipping && !coveringLeave ? "primary" : "secondary"}

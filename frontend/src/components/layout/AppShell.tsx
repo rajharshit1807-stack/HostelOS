@@ -237,7 +237,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               {activeItem?.label ?? "HostelOS"}
             </h1>
             {user && (
-              <span className="hidden text-xs text-[var(--text-secondary)] sm:inline">
+              <span className="hidden shrink-0 whitespace-nowrap text-xs text-[var(--text-secondary)] lg:inline">
                 • {user.role}
               </span>
             )}

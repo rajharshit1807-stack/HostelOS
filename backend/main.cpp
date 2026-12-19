@@ -7,6 +7,7 @@
 #include <vector>
 #include "managers/HostelBackend.h"
 #include "storage/CsvUtils.h"
+#include "utils/ConsolePassword.h"
 #include "utils/DisplayFormat.h"
 
 using namespace std;
@@ -31,6 +32,14 @@ bool readLineSafe(string& outLine, bool& reachedEof) {
         return false;
     }
     outLine = trimWhitespace(outLine);
+    return true;
+}
+
+bool readPasswordSafe(string& outPassword, bool& reachedEof) {
+    if (!ConsolePassword::readPassword(outPassword)) {
+        reachedEof = true;
+        return false;
+    }
     return true;
 }
 
@@ -267,9 +276,9 @@ void runProfileMenu(HostelBackend& backend, const string& token, bool& reachedEo
         } else if (ch == 3) {
             string curPass, newPass;
             cout << "Enter current password: ";
-            if (!readLineSafe(curPass, reachedEof)) return;
+            if (!readPasswordSafe(curPass, reachedEof)) return;
             cout << "Enter new password (min 8 chars): ";
-            if (!readLineSafe(newPass, reachedEof)) return;
+            if (!readPasswordSafe(newPass, reachedEof)) return;
             BackendStatus st = backend.changePassword(token, curPass, newPass);
             cout << (st.ok ? "Password updated successfully.\n" : ("Failed: " + st.message + "\n"));
         } else {
@@ -582,7 +591,7 @@ void runWardenStudentAdminSubmenu(HostelBackend& backend, const string& token, b
             cout << "Enter new Warden name: ";
             if (!readLineSafe(name, reachedEof)) return;
             cout << "Enter password (min 8 chars): ";
-            if (!readLineSafe(pass, reachedEof)) return;
+            if (!readPasswordSafe(pass, reachedEof)) return;
             BackendStatus st = backend.createWarden(token, name, pass, newWrd);
             cout << (st.ok ? ("Created Warden: " + newWrd + "\n") : ("Failed: " + st.message + "\n"));
         } else {
@@ -1101,7 +1110,7 @@ int main(int argc, char* argv[]) {
             cout << "Enter Initial Warden Name: ";
             if (!readLineSafe(name, reachedEof)) break;
             cout << "Enter Initial Warden Password (min 8 chars): ";
-            if (!readLineSafe(pass, reachedEof)) break;
+            if (!readPasswordSafe(pass, reachedEof)) break;
             BackendStatus st = backend.registerInitialWarden(name, pass, wrdId);
             if (st.ok) {
                 cout << "Initial Warden created! Your User ID is: " << wrdId << "\n";
@@ -1137,7 +1146,7 @@ int main(int argc, char* argv[]) {
             cout << "Enter User ID / Student ID / Roll Number: ";
             if (!readLineSafe(id, reachedEof)) break;
             cout << "Enter Password: ";
-            if (!readLineSafe(pass, reachedEof)) break;
+            if (!readPasswordSafe(pass, reachedEof)) break;
             AuthSession session;
             BackendStatus st = backend.login(id, pass, session);
             if (!st.ok) {
@@ -1160,7 +1169,7 @@ int main(int argc, char* argv[]) {
             cout << "Enter Roll Number: ";
             if (!readLineSafe(roll, reachedEof)) break;
             cout << "Enter Password (min 8 chars): ";
-            if (!readLineSafe(pass, reachedEof)) break;
+            if (!readPasswordSafe(pass, reachedEof)) break;
             cout << "Preferred Room ID (optional, blank if none): ";
             if (!readLineSafe(prefRoom, reachedEof)) break;
             BackendStatus st = backend.registerStudent(name, roll, pass, prefRoom, uId, sId);

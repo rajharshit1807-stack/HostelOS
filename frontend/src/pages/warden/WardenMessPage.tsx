@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Download } from "lucide-react";
 import { ApiError } from "../../api/client";
 import {
@@ -79,6 +79,7 @@ export function WardenMessPage() {
     Dinner: { cutoffTime: "16:00", dayOffset: 0, serviceTime: "19:30" },
   });
   const [savingMealDeadline, setSavingMealDeadline] = useState<MealType | null>(null);
+  const dirtyDeadlineMealsRef = useRef<Set<MealType>>(new Set());
 
   const loadDemand = useCallback(async (dateStr: string) => {
     const results = await Promise.all(MEAL_TYPES.map((m) => getMealDemand(dateStr, m)));
@@ -106,21 +107,24 @@ export function WardenMessPage() {
       ]);
       setMenu(menuRes.menu);
       setDeadlines(menuRes.deadlines);
-      const drafts = { ...deadlineDrafts };
-      for (const dl of menuRes.deadlines) {
-        drafts[dl.meal] = {
-          cutoffTime: dl.cutoffTime,
-          dayOffset: dl.dayOffset === -1 ? -1 : 0,
-          serviceTime: dl.serviceTime,
-        };
-      }
-      setDeadlineDrafts(drafts);
+      setDeadlineDrafts((prev) => {
+        const next = { ...prev };
+        for (const dl of menuRes.deadlines) {
+          if (!dirtyDeadlineMealsRef.current.has(dl.meal)) {
+            next[dl.meal] = {
+              cutoffTime: dl.cutoffTime,
+              dayOffset: dl.dayOffset === -1 ? -1 : 0,
+              serviceTime: dl.serviceTime,
+            };
+          }
+        }
+        return next;
+      });
     } catch (err) {
       setErrorMsg(err instanceof ApiError ? err.message : "Failed to load mess operations data.");
     } finally {
       setLoading(false);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [demandDate, loadDemand, loadCounts]);
 
   useEffect(() => {
@@ -176,6 +180,7 @@ export function WardenMessPage() {
         dayOffset: draft.dayOffset,
         serviceTime: draft.serviceTime,
       });
+      dirtyDeadlineMealsRef.current.delete(meal);
       showToast(res.message, "success");
       await loadAll();
     } catch (err) {
@@ -460,15 +465,16 @@ export function WardenMessPage() {
                       <Select
                         label="Cutoff Day"
                         value={String(draft.dayOffset)}
-                        onChange={(e) =>
+                        onChange={(e) => {
+                          dirtyDeadlineMealsRef.current.add(meal);
                           setDeadlineDrafts((prev) => ({
                             ...prev,
                             [meal]: {
                               ...prev[meal],
                               dayOffset: e.target.value === "-1" ? -1 : 0,
                             },
-                          }))
-                        }
+                          }));
+                        }}
                         options={[
                           { value: "-1", label: "Previous day" },
                           { value: "0", label: "Same day" },
@@ -479,24 +485,26 @@ export function WardenMessPage() {
                         label="Cutoff Time (IST)"
                         type="time"
                         value={draft.cutoffTime}
-                        onChange={(e) =>
+                        onChange={(e) => {
+                          dirtyDeadlineMealsRef.current.add(meal);
                           setDeadlineDrafts((prev) => ({
                             ...prev,
                             [meal]: { ...prev[meal], cutoffTime: e.target.value },
-                          }))
-                        }
+                          }));
+                        }}
                       />
 
                       <Input
                         label="Service Time (IST)"
                         type="time"
                         value={draft.serviceTime}
-                        onChange={(e) =>
+                        onChange={(e) => {
+                          dirtyDeadlineMealsRef.current.add(meal);
                           setDeadlineDrafts((prev) => ({
                             ...prev,
                             [meal]: { ...prev[meal], serviceTime: e.target.value },
-                          }))
-                        }
+                          }));
+                        }}
                       />
 
                       <Button

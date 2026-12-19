@@ -214,7 +214,25 @@ Run trusted local CLI first-time Warden bootstrap once (required before HTTP reg
 .\backend\hostelos_api.exe
 ```
 
-Available flags: `--data-dir <path>`, `--host <ip>` (default `127.0.0.1`), `--port <1-65535>` (default `8080`), `--origin <url>`, `--secure-cookies` (enable when terminating HTTPS), `--setup-warden`. For any future LAN/network deployment beyond localhost, place a TLS reverse proxy (Nginx/Caddy) in front of the server, bind `--host 127.0.0.1`, run with `--secure-cookies`, and configure exact HTTPS `--origin` values.
+Available flags: `--data-dir <path>`, `--host <ip>` (default `127.0.0.1`), `--port <1-65535>` (default `8080`), `--origin <url>`, `--secure-cookies` (enable when terminating HTTPS), `--setup-warden`.
+
+### Quick Automated Backend Build Helper (`build.ps1`)
+
+From the repository root in Windows PowerShell (no hardcoded user paths; auto-detects `g++` from `PATH` or standard `MSYS2 UCRT64`):
+
+```powershell
+.\build.ps1 -Action all      # Build console, API, all 11 test suites, and run all tests
+.\build.ps1 -Action console  # Build backend/hostelos.exe only
+.\build.ps1 -Action api      # Build backend/hostelos_api.exe only
+.\build.ps1 -Action tests    # Compile all 11 backend test executables
+.\build.ps1 -Action test     # Run all 11 compiled backend test executables
+```
+
+### Production Deployment Security Requirements
+
+For any deployment beyond localhost development:
+- Terminate **HTTPS / TLS** at a reverse proxy (e.g., Nginx or Caddy), bind `hostelos_api` to `--host 127.0.0.1`, run with `--secure-cookies`, and configure exact HTTPS `--origin` allowlist values.
+- Configure a **Content-Security-Policy (CSP)** header at the static frontend host / reverse proxy (deferred from v1.0.0 backend scope since the API returns JSON/CSV rather than HTML). Keep API responses' existing `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: same-origin`, and `Cache-Control: no-store` headers enabled.
 
 ### Build & Run the React Frontend (Development)
 
@@ -242,8 +260,9 @@ Open `http://127.0.0.1:5173` in your browser. Type-check and build production as
 
 ```powershell
 cd frontend
-npx.cmd tsc --noEmit
+npm.cmd run typecheck
 npm.cmd run build
+# Or combined: npm.cmd run verify
 ```
 
 ### Run the Console Application

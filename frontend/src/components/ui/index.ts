@@ -2,7 +2,7 @@ export { Button } from "./Button";
 export { Input } from "./Input";
 export { DateInput } from "./DateInput";
 export { Select, Textarea } from "./FormFields";
-export { Card, CardHeader } from "./Card";
+export { Card } from "./Card";
 export { Badge, AlertBanner } from "./Feedback";
 export { LoadingIndicator, EmptyState, DataTable, type TableColumn } from "./DataTable";
 export { Modal, ConfirmationDialog } from "./Modal";

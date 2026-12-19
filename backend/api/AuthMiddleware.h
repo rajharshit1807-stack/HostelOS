@@ -47,8 +47,11 @@ public:
 
     bool issueCsrfForSession(const std::string& sessionToken,
                              std::string& outCsrfToken,
-                             std::string& outError);
+                             std::string& outError,
+                             std::time_t now = std::time(nullptr));
     void revokeSessionCsrf(const std::string& sessionToken);
+    void pruneExpiredCsrfTokens(std::time_t now);
+    std::size_t csrfTokenCountForTesting();
 
     void attachAuthCookies(crow::response& res,
                            const std::string& sessionToken,

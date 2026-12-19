@@ -80,11 +80,14 @@ export async function apiFetch<T>(path: string, options: ApiRequestOptions = {})
       credentials: "include",
       body: serializedBody,
     });
-  } catch {
+  } catch (err) {
+    if (import.meta.env.DEV) {
+      console.debug("[HostelOS API] Network request failed:", method, path, err);
+    }
     throw new ApiError(
       0,
       "NETWORK_ERROR",
-      "Unable to reach the HostelOS backend server. Verify hostelos_api is running on 127.0.0.1:8080.",
+      "Unable to connect to the HostelOS server. Please try again.",
       true
     );
   }

@@ -1,6 +1,7 @@
 #include <iostream>
 #include <string>
 #include "api/ApiServer.h"
+#include "utils/ConsolePassword.h"
 
 namespace {
 
@@ -98,7 +99,7 @@ int main(int argc, char* argv[]) {
                   << "Enter Initial Warden Name: ";
         if (!std::getline(std::cin, name)) return 1;
         std::cout << "Enter Initial Warden Password (min 8 chars): ";
-        if (!std::getline(std::cin, password)) return 1;
+        if (!ConsolePassword::readPassword(password)) return 1;
         if (!server.runCliInitialWardenSetup(name, password, wrdId, setupErr)) {
             std::cerr << "Setup failed: " << setupErr << "\n";
             return 1;

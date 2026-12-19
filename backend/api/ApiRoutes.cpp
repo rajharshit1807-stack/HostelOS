@@ -216,7 +216,7 @@ void HostelApiServer::registerAuthRoutes() {
         }
 
         std::string csrfToken;
-        if (!auth.issueCsrfForSession(session.token, csrfToken, err)) {
+        if (!auth.issueCsrfForSession(session.token, csrfToken, err, now)) {
             backend.logout(session.token);
             return makeErrorResponse(500, "CSRF_ISSUE_FAILED", "Failed to initialize session CSRF token.");
         }
@@ -2028,6 +2028,55 @@ void HostelApiServer::registerCampusRoutes() {
 // =========================================================================
 
 void HostelApiServer::registerAnalyticsRoutes() {
+    // Shared query validators reused across both JSON report and CSV export endpoints (M-1)
+    auto parseComplaintFilters = [](const crow::query_string& params,
+                                    std::time_t& outFromAt,
+                                    std::time_t& outToAt,
+                                    std::string& outCat,
+                                    std::string& outPrio,
+                                    std::string& outBlock,
+                                    std::string& outErr) -> bool {
+        outFromAt = 0;
+        outToAt = 0;
+        if (!parseQueryTimestamp(params, "fromAt", 0, outFromAt, outErr) ||
+            !parseQueryTimestamp(params, "toAt", 0, outToAt, outErr)) {
+            return false;
+        }
+        if (outFromAt > 0 && outToAt > 0 && outFromAt > outToAt) {
+            outErr = "'fromAt' cannot be later than 'toAt'.";
+            return false;
+        }
+        outCat = params.get("category") ? trimCopy(params.get("category")) : "";
+        outPrio = params.get("priority") ? trimCopy(params.get("priority")) : "";
+        outBlock = params.get("block") ? trimCopy(params.get("block")) : "";
+        if (!outCat.empty() && !Complaint::isValidCategory(outCat)) {
+            outErr = "Invalid category filter.";
+            return false;
+        }
+        if (!outPrio.empty() && !Complaint::isValidPriority(outPrio)) {
+            outErr = "Invalid priority filter.";
+            return false;
+        }
+        return true;
+    };
+
+    auto parseLeaveFilters = [](const crow::query_string& params,
+                                std::time_t& outFromAt,
+                                std::time_t& outToAt,
+                                std::string& outErr) -> bool {
+        outFromAt = 0;
+        outToAt = 0;
+        if (!parseQueryTimestamp(params, "fromAt", 0, outFromAt, outErr) ||
+            !parseQueryTimestamp(params, "toAt", 0, outToAt, outErr)) {
+            return false;
+        }
+        if (outFromAt > 0 && outToAt > 0 && outFromAt > outToAt) {
+            outErr = "'fromAt' cannot be later than 'toAt'.";
+            return false;
+        }
+        return true;
+    };
+
     CROW_ROUTE(app, "/api/reports/overview").methods(crow::HTTPMethod::Get)([this](const crow::request& req) {
         std::string token;
         AuthSession session;
@@ -2047,7 +2096,7 @@ void HostelApiServer::registerAnalyticsRoutes() {
         return makeJsonResponse(200, resBody);
     });
 
-    CROW_ROUTE(app, "/api/reports/complaints").methods(crow::HTTPMethod::Get)([this](const crow::request& req) {
+    CROW_ROUTE(app, "/api/reports/complaints").methods(crow::HTTPMethod::Get)([this, parseComplaintFilters](const crow::request& req) {
         std::string token;
         AuthSession session;
         crow::response errRes;
@@ -2056,22 +2105,9 @@ void HostelApiServer::registerAnalyticsRoutes() {
             return errRes;
         }
         std::time_t fromAt = 0, toAt = 0;
-        std::string err;
-        if (!parseQueryTimestamp(req.url_params, "fromAt", 0, fromAt, err) ||
-            !parseQueryTimestamp(req.url_params, "toAt", 0, toAt, err)) {
+        std::string cat, prio, block, err;
+        if (!parseComplaintFilters(req.url_params, fromAt, toAt, cat, prio, block, err)) {
             return makeErrorResponse(400, "VALIDATION_ERROR", err);
-        }
-        if (fromAt > 0 && toAt > 0 && fromAt > toAt) {
-            return makeErrorResponse(400, "VALIDATION_ERROR", "'fromAt' cannot be later than 'toAt'.");
-        }
-        const std::string cat = req.url_params.get("category") ? trimCopy(req.url_params.get("category")) : "";
-        const std::string prio = req.url_params.get("priority") ? trimCopy(req.url_params.get("priority")) : "";
-        const std::string block = req.url_params.get("block") ? trimCopy(req.url_params.get("block")) : "";
-        if (!cat.empty() && !Complaint::isValidCategory(cat)) {
-            return makeErrorResponse(400, "VALIDATION_ERROR", "Invalid category filter.");
-        }
-        if (!prio.empty() && !Complaint::isValidPriority(prio)) {
-            return makeErrorResponse(400, "VALIDATION_ERROR", "Invalid priority filter.");
         }
 
         ComplaintAnalytics stats;
@@ -2129,7 +2165,7 @@ void HostelApiServer::registerAnalyticsRoutes() {
         return makeJsonResponse(200, resBody);
     });
 
-    CROW_ROUTE(app, "/api/reports/leaves").methods(crow::HTTPMethod::Get)([this](const crow::request& req) {
+    CROW_ROUTE(app, "/api/reports/leaves").methods(crow::HTTPMethod::Get)([this, parseLeaveFilters](const crow::request& req) {
         std::string token;
         AuthSession session;
         crow::response errRes;
@@ -2139,12 +2175,8 @@ void HostelApiServer::registerAnalyticsRoutes() {
         }
         std::time_t fromAt = 0, toAt = 0;
         std::string err;
-        if (!parseQueryTimestamp(req.url_params, "fromAt", 0, fromAt, err) ||
-            !parseQueryTimestamp(req.url_params, "toAt", 0, toAt, err)) {
+        if (!parseLeaveFilters(req.url_params, fromAt, toAt, err)) {
             return makeErrorResponse(400, "VALIDATION_ERROR", err);
-        }
-        if (fromAt > 0 && toAt > 0 && fromAt > toAt) {
-            return makeErrorResponse(400, "VALIDATION_ERROR", "'fromAt' cannot be later than 'toAt'.");
         }
         LeaveAnalytics stats;
         BackendStatus st = backend.getLeaveAnalytics(token, fromAt, toAt, stats, now);
@@ -2159,7 +2191,7 @@ void HostelApiServer::registerAnalyticsRoutes() {
 
     // Server-computed authoritative CSV exports (never trusting client-submitted metrics)
     CROW_ROUTE(app, "/api/reports/export/<string>").methods(crow::HTTPMethod::Get)(
-        [this](const crow::request& req, const std::string& reportType) {
+        [this, parseComplaintFilters, parseLeaveFilters](const crow::request& req, const std::string& reportType) {
         std::string token;
         AuthSession session;
         crow::response errRes;
@@ -2180,14 +2212,10 @@ void HostelApiServer::registerAnalyticsRoutes() {
         }
         if (kind == "complaints") {
             std::time_t fromAt = 0, toAt = 0;
-            std::string err;
-            if (!parseQueryTimestamp(req.url_params, "fromAt", 0, fromAt, err) ||
-                !parseQueryTimestamp(req.url_params, "toAt", 0, toAt, err)) {
+            std::string cat, prio, block, err;
+            if (!parseComplaintFilters(req.url_params, fromAt, toAt, cat, prio, block, err)) {
                 return makeErrorResponse(400, "VALIDATION_ERROR", err);
             }
-            const std::string cat = req.url_params.get("category") ? trimCopy(req.url_params.get("category")) : "";
-            const std::string prio = req.url_params.get("priority") ? trimCopy(req.url_params.get("priority")) : "";
-            const std::string block = req.url_params.get("block") ? trimCopy(req.url_params.get("block")) : "";
             ComplaintAnalytics stats;
             BackendStatus st = backend.getComplaintAnalytics(token, fromAt, toAt, cat, prio, block, stats, now);
             if (!st.ok) return makeBackendErrorResponse(st);
@@ -2220,8 +2248,7 @@ void HostelApiServer::registerAnalyticsRoutes() {
         if (kind == "leaves") {
             std::time_t fromAt = 0, toAt = 0;
             std::string err;
-            if (!parseQueryTimestamp(req.url_params, "fromAt", 0, fromAt, err) ||
-                !parseQueryTimestamp(req.url_params, "toAt", 0, toAt, err)) {
+            if (!parseLeaveFilters(req.url_params, fromAt, toAt, err)) {
                 return makeErrorResponse(400, "VALIDATION_ERROR", err);
             }
             LeaveAnalytics stats;

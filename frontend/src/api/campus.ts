@@ -108,14 +108,3 @@ export async function findShortestRoute(
   );
   return res.route;
 }
-
-export async function findRouteToComplaintBlock(
-  complaintId: string,
-  fromNodeId: string
-): Promise<ShortestPathResultDto> {
-  const params = new URLSearchParams({ from: fromNodeId });
-  const res = await apiFetch<{ ok: boolean; route: ShortestPathResultDto }>(
-    `/api/routes/complaint/${encodeURIComponent(complaintId)}?${params.toString()}`
-  );
-  return res.route;
-}

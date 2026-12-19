@@ -674,6 +674,16 @@ int main() {
             assert(sendHttpRequest(port1, "GET", "/api/reports/export/mess?fromDate=2026-12-19&toDate=2026-12-19", "", wrdCookie).statusCode == 200);
             assert(sendHttpRequest(port1, "GET", "/api/allocations/history", "", wrdCookie).statusCode == 200);
 
+            // Regression M-1: Shared validation on complaint & leave CSV export endpoints
+            assert(sendHttpRequest(port1, "GET", "/api/reports/export/complaints?fromAt=2000000000&toAt=1000000000", "", wrdCookie).statusCode == 400);
+            assert(sendHttpRequest(port1, "GET", "/api/reports/export/complaints?category=InvalidCat", "", wrdCookie).statusCode == 400);
+            assert(sendHttpRequest(port1, "GET", "/api/reports/export/complaints?priority=P9", "", wrdCookie).statusCode == 400);
+            assert(sendHttpRequest(port1, "GET", "/api/reports/export/complaints?fromAt=notadate", "", wrdCookie).statusCode == 400);
+            assert(sendHttpRequest(port1, "GET", "/api/reports/export/complaints?category=Electrical", "", wrdCookie).statusCode == 200);
+            assert(sendHttpRequest(port1, "GET", "/api/reports/export/leaves?fromAt=2000000000&toAt=1000000000", "", wrdCookie).statusCode == 400);
+            assert(sendHttpRequest(port1, "GET", "/api/reports/export/leaves?fromAt=invalid", "", wrdCookie).statusCode == 400);
+            assert(sendHttpRequest(port1, "GET", "/api/reports/export/leaves", "", wrdCookie).statusCode == 200);
+
             // 3) Exact password whitespace preservation across register, login, changePassword, and createWarden
             assert(sendHttpRequest(port1, "POST", "/api/auth/register",
                                    "{\"name\":\"All Blank\",\"rollNumber\":\"2025BLNK\",\"password\":\"        \"}").statusCode == 400);
@@ -755,6 +765,33 @@ int main() {
         assert(parseJsonAssert(cmps.body)["complaints"].size() == 2);
 
         restarted.stop();
+    }
+
+    // Regression M-2: Expired session CSRF entries are pruned without affecting active sessions
+    {
+        std::time_t m2Clock = 0;
+        assert(CsvUtils::parseIsoUtc("2026-12-20T00:00:00Z", m2Clock));
+        HostelBackend m2Backend(testDir);
+        std::string err;
+        assert(m2Backend.initialize(err, m2Clock));
+        api::ApiServerConfig m2Cfg;
+        api::AuthMiddleware m2Auth(m2Backend, m2Cfg);
+
+        AuthSession sShort, sLong;
+        assert(m2Backend.login("WRD-101", "WardenApi#1", sShort, m2Clock, 60).ok);
+        std::string csrfShort, csrfLong;
+        assert(m2Auth.issueCsrfForSession(sShort.token, csrfShort, err, m2Clock));
+        assert(m2Auth.csrfTokenCountForTesting() == 1);
+
+        // Advance past sShort TTL (60s) and log in a fresh active session (86400s)
+        const std::time_t later = m2Clock + 120;
+        assert(m2Backend.login("WRD-101", "WardenApi#1", sLong, later, 86400).ok);
+        assert(m2Auth.issueCsrfForSession(sLong.token, csrfLong, err, later));
+        // Expired sShort entry must be pruned; active sLong entry remains intact
+        assert(m2Auth.csrfTokenCountForTesting() == 1);
+        AuthSession validated;
+        assert(m2Backend.validateSession(sLong.token, validated, later).ok);
+        assert(!m2Backend.validateSession(sShort.token, validated, later).ok);
     }
 
     fs::remove_all(testDir, ec);

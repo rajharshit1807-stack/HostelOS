@@ -189,26 +189,6 @@ export function computeIstWallTimeToEpoch(
   return Math.floor(utcMs / 1000);
 }
 
-export function istDateTimeInputToEpochSeconds(localInput: string): number {
-  if (!localInput || !localInput.includes("T")) {
-    return 0;
-  }
-  const [datePart, timePart] = localInput.split("T");
-  const [y, m, d] = datePart.split("-").map(Number);
-  const [hh, mm] = timePart.split(":").map(Number);
-  if ([y, m, d, hh, mm].some((n) => Number.isNaN(n))) {
-    return 0;
-  }
-  const utcMs = Date.UTC(y, m - 1, d, hh, mm, 0) - IST_OFFSET_MINUTES * 60_000;
-  return Math.floor(utcMs / 1000);
-}
-
-export function epochSecondsToIstDateTimeInput(epochSeconds: number): string {
-  const p = getIstParts(epochSeconds);
-  if (!p) return "";
-  return `${p.year}-${pad2(p.month)}-${pad2(p.day)}T${pad2(p.hour24)}:${pad2(p.minute)}`;
-}
-
 export type Meridiem = "AM" | "PM";
 
 export interface SplitIstDateTime {
